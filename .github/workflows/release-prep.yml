@@ -1,0 +1,190 @@
+name: Release Prep
+
+# After a pull request (including an upstream synchronization) is merged into
+# main, decide whether a release is warranted, compute the semantic version bump
+# and open a version-bump pull request.
+#
+# SAFE MODE: this workflow never tags, never publishes and never merges. It only
+# prepares the bump for a human to merge. Publishing lives in release.yml and is
+# gated behind an explicit approval. See docs/UPSTREAM_SYNC.md.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      level:
+        description: "Force a bump level instead of deriving it from the commits"
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+        default: auto
+      dry_run:
+        description: "Report the decision without opening a pull request"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-prep
+  cancel-in-progress: false
+
+env:
+  TARGET_BRANCH: main
+  RELEASE_BRANCH: automation/release
+  # Paths that make a release meaningful. A commit touching only docs or CI does not.
+  RELEASE_PATHS: "src/ Cargo.toml Cargo.lock npm/ install.sh install.ps1 Formula/ bucket/"
+
+jobs:
+  prepare:
+    name: Prepare release
+    # Never react to the bot's own version bump landing on main.
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TARGET_BRANCH }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git identity
+        run: |
+          git config user.name "moviezen-release[bot]"
+          git config user.email "moviezen-release@users.noreply.github.com"
+
+      - name: Decide whether a release is needed
+        id: decide
+        run: |
+          # Never stack bumps: if the head commit is already a release bump, stop.
+          if git log -1 --pretty=%s | grep -qE '^chore\(release\): v[0-9]'; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "Head commit is a release bump; not preparing another one."
+            exit 0
+          fi
+
+          CURRENT="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          LAST_TAG="$(git tag --list 'v*' --sort=-v:refname | head -1)"
+          if [ -z "$LAST_TAG" ]; then
+            RANGE="HEAD"
+          else
+            RANGE="$LAST_TAG..HEAD"
+          fi
+          echo "current=$CURRENT" >> "$GITHUB_OUTPUT"
+          echo "last_tag=${LAST_TAG:-none}" >> "$GITHUB_OUTPUT"
+          echo "range=$RANGE" >> "$GITHUB_OUTPUT"
+
+          TOUCHED="$(git log --no-merges --pretty=format: --name-only "$RANGE" | sed '/^$/d' | sort -u)"
+          RELEVANT=0
+          for prefix in $RELEASE_PATHS; do
+            if printf '%s\n' "$TOUCHED" | grep -q "^$prefix"; then
+              RELEVANT=1
+              break
+            fi
+          done
+          echo "$TOUCHED" > "$RUNNER_TEMP/touched.txt"
+
+          if [ "$RELEVANT" -eq 0 ]; then
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            echo "No commit since $RANGE touched a release-relevant path; no release prepared."
+            exit 0
+          fi
+          echo "needed=true" >> "$GITHUB_OUTPUT"
+
+          # Conventional commits decide the level; a breaking marker wins.
+          LEVEL="${{ inputs.level }}"
+          if [ -z "$LEVEL" ] || [ "$LEVEL" = "auto" ]; then
+            if git log --no-merges --pretty=%B "$RANGE" | grep -qE '^[a-z]+(\(.+\))?!:|BREAKING[ -]CHANGE'; then
+              LEVEL=major
+            elif git log --no-merges --pretty=%s "$RANGE" | grep -qE '^feat(\(.+\))?:'; then
+              LEVEL=minor
+            else
+              LEVEL=patch
+            fi
+          fi
+          NEXT="$(node .github/scripts/bump-version.js --next "$CURRENT" "$LEVEL")"
+          echo "level=$LEVEL" >> "$GITHUB_OUTPUT"
+          echo "next=$NEXT" >> "$GITHUB_OUTPUT"
+          echo "Bump decision: $CURRENT -> $NEXT ($LEVEL)"
+
+      - name: Check for an existing release pull request
+        id: existing
+        if: steps.decide.outputs.needed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NUMBER="$(gh pr list --head "$RELEASE_BRANCH" --state open --json number --jq '.[0].number' || true)"
+          echo "number=${NUMBER}" >> "$GITHUB_OUTPUT"
+          if [ -n "$NUMBER" ]; then
+            echo "A release pull request is already open: #$NUMBER"
+          fi
+
+      - name: Prepare the version bump branch
+        id: prepare
+        if: steps.decide.outputs.needed == 'true' && steps.existing.outputs.number == ''
+        run: |
+          NEXT="${{ steps.decide.outputs.next }}"
+          git checkout -B "$RELEASE_BRANCH" "$TARGET_BRANCH"
+          node .github/scripts/bump-version.js "$NEXT"
+          node .github/scripts/validate-package-metadata.js
+          git add -A
+          git commit -m "chore(release): v$NEXT"
+          echo "prepared=true" >> "$GITHUB_OUTPUT"
+
+      - name: Push the release branch
+        if: steps.prepare.outputs.prepared == 'true' && inputs.dry_run != true
+        run: git push --force-with-lease origin "$RELEASE_BRANCH"
+
+      - name: Open the release pull request
+        if: steps.prepare.outputs.prepared == 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NEXT="${{ steps.decide.outputs.next }}"
+          BODY="$RUNNER_TEMP/release-body.md"
+          {
+            printf 'Release preparation for **v%s** (%s bump, %s -> %s).\n\n' \
+              "$NEXT" "${{ steps.decide.outputs.level }}" "${{ steps.decide.outputs.current }}" "$NEXT"
+            printf '| Field | Value |\n| :--- | :--- |\n'
+            printf '| Last tag | `%s` |\n' "${{ steps.decide.outputs.last_tag }}"
+            printf '| Commit range | `%s` |\n' "${{ steps.decide.outputs.range }}"
+            printf '| Bump level | `%s` |\n\n' "${{ steps.decide.outputs.level }}"
+            printf '### Version surfaces updated\n\n'
+            printf -- '- `Cargo.toml`\n- `npm/package.json`\n- `Formula/moviezen-tui.rb`\n- `bucket/moviezen-tui.json`\n\n'
+            printf '### Commits in this release\n\n```\n'
+            git log --no-merges --pretty=format:'- %h %s' "${{ steps.decide.outputs.range }}" || true
+            printf '\n```\n\n'
+            printf '### What happens after merge\n\n'
+            printf 'Merging this pull request does **not** publish. The Release workflow picks up the new\n'
+            printf '`Cargo.toml` version, and publishes the GitHub release and the npm package only when\n'
+            printf '`publish_release` is dispatched explicitly (safe mode). Once the pipeline has been\n'
+            printf 'validated end to end, set the repository variable `MOVIEZEN_PUBLISH_ENABLED=true` to let\n'
+            printf 'it publish automatically.\n'
+          } > "$BODY"
+          gh pr create --base "$TARGET_BRANCH" --head "$RELEASE_BRANCH" \
+            --title "chore(release): v$NEXT" --body-file "$BODY" --label release \
+            || gh pr create --base "$TARGET_BRANCH" --head "$RELEASE_BRANCH" \
+            --title "chore(release): v$NEXT" --body-file "$BODY"
+
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            printf '### Release preparation\n\n'
+            printf '| Field | Value |\n| :--- | :--- |\n'
+            printf '| Release needed | `%s` |\n' "${{ steps.decide.outputs.needed }}"
+            printf '| Current version | `%s` |\n' "${{ steps.decide.outputs.current }}"
+            printf '| Next version | `%s` |\n' "${{ steps.decide.outputs.next }}"
+            printf '| Level | `%s` |\n' "${{ steps.decide.outputs.level }}"
+            printf '| Existing release PR | `%s` |\n' "${{ steps.existing.outputs.number }}"
+            printf '\nSafe mode: nothing was tagged or published.\n'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -278,10 +278,13 @@ jobs:
     needs: [check-version, build, build-macos-universal, build-android]
     # A version bump on main publishes automatically; a manual run publishes
     # only when the owner ticks publish_release.
-    if: needs.check-version.outputs.is_new == 'true' && inputs.publish_release
+    # SAFE MODE: publishing needs an explicit dispatch approval, or the
+    # MOVIEZEN_PUBLISH_ENABLED repository variable once the pipeline is validated.
+    if: needs.check-version.outputs.is_new == 'true' && (inputs.publish_release || vars.MOVIEZEN_PUBLISH_ENABLED == 'true')
 
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: release
     permissions:
       attestations: write
       contents: write
@@ -371,9 +374,12 @@ jobs:
   npm:
     name: Publish npm package
     needs: [check-version, release]
-    if: needs.check-version.outputs.is_new == 'true' && inputs.publish_release
+    # SAFE MODE: publishing needs an explicit dispatch approval, or the
+    # MOVIEZEN_PUBLISH_ENABLED repository variable once the pipeline is validated.
+    if: needs.check-version.outputs.is_new == 'true' && (inputs.publish_release || vars.MOVIEZEN_PUBLISH_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment: release
     permissions:
       contents: read
     steps:

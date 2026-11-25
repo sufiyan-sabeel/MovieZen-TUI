@@ -241,14 +241,16 @@ In-app auto-update checks the MovieZen-TUI release feed (never the upstream proj
 
 MovieZen-TUI is a fork of [MovieBox-Tui](https://github.com/mesamirh/MovieBox-Tui) by Samir (`mesamirh`). It tracks upstream deliberately:
 
-- `upstream` stays a permanent Git remote; the default branch is resolved dynamically.
-- A daily workflow (`.github/workflows/upstream-sync.yml`, plus manual dispatch) detects new upstream commits and releases.
-- Upstream changes arrive as an **integration pull request** on a `sync/upstream-*` branch, never as a direct push to `main` and never as an automatic release.
-- Only demonstrably mechanical conflicts (`CHANGELOG.md`, `Cargo.lock`) are resolved automatically. Anything else stops the sync and opens an issue for a human.
-- A branding guard runs on every sync so MovieZen identity is never overwritten, and the test suite must pass before the pull request is marked ready.
-- Custom files and modifications are listed in [docs/custom-changes.md](docs/custom-changes.md).
+- `upstream` stays a permanent Git remote; the default branch is resolved dynamically and the last synchronized commit is recorded in `.github/upstream-sync.json`.
+- A daily workflow (`.github/workflows/upstream-sync.yml`, plus manual dispatch with `upstream_ref`, `force` and `dry_run`) detects new upstream commits.
+- Upstream changes arrive as one **integration pull request** on `automation/upstream-sync`, never as a direct push to `main` and never as an automatic release.
+- Only demonstrably mechanical conflicts (`CHANGELOG.md`, `Cargo.lock`) are resolved automatically. Anything else stops the sync and opens an issue with a recovery recipe.
+- A branding guard plus 34 package-metadata assertions and the full test suite decide whether the pull request is ready or a draft.
+- After a merge, `release-prep.yml` derives the semantic version bump and opens a version-bump pull request.
+- **Safe mode:** nothing merges itself and nothing publishes. Merging is a human decision; publishing needs an explicit dispatch, or the `MOVIEZEN_PUBLISH_ENABLED` repository variable once the pipeline is validated.
+- Custom files and modifications are listed in [docs/custom-changes.md](docs/custom-changes.md); the audit and validation evidence is in [docs/UPSTREAM_AUDIT.md](docs/UPSTREAM_AUDIT.md).
 
-Details: [docs/upstream-sync.md](docs/upstream-sync.md).
+Details: [docs/UPSTREAM_SYNC.md](docs/UPSTREAM_SYNC.md) — pipeline, checks, permissions and recovery.
 
 ## Documentation
 
@@ -263,7 +265,8 @@ Full documentation lives in [`docs/`](docs/):
 | [Hardware Players](docs/players.md) | Player detection, launch options, and flags |
 | [Live TV & IPTV](docs/tv-mode.md) | M3U playlist import and channel streaming |
 | [Batch Downloads](docs/downloads.md) | HTTP range engine, pause, and resume |
-| [Upstream Sync](docs/upstream-sync.md) | How upstream improvements reach MovieZen-TUI |
+| [Upstream Sync](docs/UPSTREAM_SYNC.md) | How upstream improvements reach MovieZen-TUI |
+| [Upstream Audit](docs/UPSTREAM_AUDIT.md) | Audit of the fork and the synchronization pipeline |
 
 ## Contributing
 

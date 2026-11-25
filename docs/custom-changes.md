@@ -32,9 +32,14 @@ logic, so an upstream change to them is expected and safe to re-apply.
 | `npm/` | npm distribution wrapper (`moviezen-tui`) around the Rust binaries |
 | `npm/bin/cli.js`, `npm/lib/*.js`, `npm/test/smoke.js` | wrapper, platform matrix, downloader, offline smoke test |
 | `.github/workflows/upstream-sync.yml` | automated upstream synchronization |
+| `.github/workflows/release-prep.yml` | version-bump pull request after a merge to main |
+| `.github/scripts/upstream-sync.sh` | the synchronization algorithm |
+| `.github/scripts/test-upstream-sync.sh` | offline harness for the algorithm |
+| `.github/scripts/bump-version.js` | keeps every manifest's version in step |
+| `.github/scripts/validate-package-metadata.js` | validates every distribution surface |
 | `.github/scripts/verify-branding.sh` | branding guard used by CI and the sync workflow |
 | `.github/upstream-sync.json` | last synchronized upstream commit (written by the sync) |
-| `docs/upstream-sync.md`, `docs/custom-changes.md` | synchronization policy and this list |
+| `docs/UPSTREAM_SYNC.md`, `docs/UPSTREAM_AUDIT.md`, `docs/custom-changes.md` | synchronization policy, audit and this list |
 | `REBRANDING.md` | branding migration report |
 | `NOTICE` | upstream attribution |
 

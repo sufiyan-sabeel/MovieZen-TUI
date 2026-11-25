@@ -30,6 +30,14 @@ jobs:
       - run: cargo fmt --check
       - name: Verify branding guard
         run: bash .github/scripts/verify-branding.sh
+      - name: Validate package metadata
+        run: node .github/scripts/validate-package-metadata.js
+      - name: Validate synchronization scripts
+        run: |
+          bash -n .github/scripts/upstream-sync.sh
+          bash -n .github/scripts/test-upstream-sync.sh
+      - name: Test the upstream synchronization logic
+        run: bash .github/scripts/test-upstream-sync.sh
       - name: Validate Unix installer syntax
         run: bash -n install.sh
       - name: Validate Windows installer syntax
@@ -109,5 +117,5 @@ jobs:
       - name: Verify the package manifest
         working-directory: npm
         run: |
-          node -e "const p=require('./package.json'); if(p.name!=='moviezen-tui') throw new Error('wrong package name'); if(!p.bin.moviezen||!p.bin['moviezen-tui']) throw new Error('missing bin entries');"
+          node ../.github/scripts/validate-package-metadata.js
           npm pack --dry-run

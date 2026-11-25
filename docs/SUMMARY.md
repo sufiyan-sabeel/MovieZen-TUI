@@ -27,7 +27,8 @@
 # Distribution & Maintenance
 
 - [npm Package](npm.md)
-- [Upstream Synchronization](upstream-sync.md)
+- [Upstream Synchronization](UPSTREAM_SYNC.md)
+- [Upstream Audit & Compatibility](UPSTREAM_AUDIT.md)
 - [Custom Files & Modifications](custom-changes.md)
 
 # Reference & Maintenance

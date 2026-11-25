@@ -1,21 +1,29 @@
 name: Upstream Sync
 
-# Keeps MovieZen-TUI in feature parity with the upstream project without ever
-# overwriting MovieZen branding. Runs daily and on demand; every result arrives
-# as a pull request (or an issue when a human has to resolve a conflict), never
-# as a direct push to main and never as a release.
+# Imports upstream MovieBox-Tui improvements into MovieZen-TUI without ever
+# overwriting MovieZen identity. The algorithm lives in
+# .github/scripts/upstream-sync.sh (tested by .github/scripts/test-upstream-sync.sh);
+# this workflow only handles triggers, checks, pushing and the pull request.
+#
+# SAFE MODE: this workflow never merges and never publishes. It opens (or updates)
+# one pull request on automation/upstream-sync and stops. Merging is a human
+# decision, protected by branch protection. See docs/UPSTREAM_SYNC.md.
 
 on:
   schedule:
-    # Daily at 03:17 UTC, off the hour to avoid the GitHub Actions peak.
+    # Daily at 03:17 UTC — off the hour to avoid the Actions peak.
     - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       upstream_ref:
         description: "Upstream branch or tag to synchronize (blank = upstream default branch)"
         required: false
+      force:
+        description: "Ignore the recorded baseline and rebuild the synchronization branch"
+        type: boolean
+        default: false
       dry_run:
-        description: "Only report what would change; do not push a branch or open a PR"
+        description: "Run every check but do not push the branch or touch the pull request"
         type: boolean
         default: false
 
@@ -30,18 +38,22 @@ concurrency:
 
 env:
   UPSTREAM_URL: https://github.com/mesamirh/MovieBox-Tui.git
-  SYNC_STATE_FILE: .github/upstream-sync.json
-  BRANDING_GUARD: .github/scripts/verify-branding.sh
+  TARGET_BRANCH: main
+  SYNC_BRANCH: automation/upstream-sync
+  BASELINE_FILE: .github/upstream-sync.json
+  OUT_DIR: ${{ runner.temp }}/upstream-sync
+  SAFE_MODE: "true"
 
 jobs:
   sync:
     name: Synchronize upstream
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ env.TARGET_BRANCH }}
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -50,231 +62,192 @@ jobs:
           git config user.name "moviezen-upstream-sync[bot]"
           git config user.email "moviezen-upstream-sync@users.noreply.github.com"
 
-      - name: Add upstream remote and resolve its default branch
-        id: upstream
+      - name: Synchronize
+        id: sync
+        continue-on-error: true
+        env:
+          UPSTREAM_URL: ${{ env.UPSTREAM_URL }}
+          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+          TARGET_BRANCH: ${{ env.TARGET_BRANCH }}
+          SYNC_BRANCH: ${{ env.SYNC_BRANCH }}
+          BASELINE_FILE: ${{ env.BASELINE_FILE }}
+          OUT_DIR: ${{ env.OUT_DIR }}
+          FORCE_RESYNC: ${{ inputs.force && '1' || '0' }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: bash .github/scripts/upstream-sync.sh
+
+      - name: Read synchronization result
+        id: result
         run: |
-          git remote add upstream "$UPSTREAM_URL"
-          git fetch --tags --prune upstream
-          BRANCH="${{ inputs.upstream_ref }}"
-          if [ -z "$BRANCH" ]; then
-            BRANCH=$(git ls-remote --symref upstream HEAD | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}')
-          fi
-          if [ -z "$BRANCH" ]; then
-            echo "::error::Unable to resolve the upstream default branch."
+          if [ ! -f "$OUT_DIR/result.env" ]; then
+            echo "::error::the synchronization script produced no result; see the log above"
             exit 1
           fi
-          git fetch upstream "$BRANCH"
-          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
-          echo "head=$(git rev-parse "upstream/$BRANCH")" >> "$GITHUB_OUTPUT"
-          echo "Upstream branch: $BRANCH"
+          cat "$OUT_DIR/result.env"
+          while IFS='=' read -r key value; do
+            [ -z "$key" ] && continue
+            echo "${key,,}=$value" >> "$GITHUB_OUTPUT"
+          done < "$OUT_DIR/result.env"
 
-      - name: Read last synchronized upstream commit
-        id: state
-        run: |
-          LAST=""
-          if [ -f "$SYNC_STATE_FILE" ]; then
-            LAST=$(node -e "const s=require('./$SYNC_STATE_FILE'); process.stdout.write(s.upstream_commit || '')" 2>/dev/null || true)
-          fi
-          if [ -z "$LAST" ] || ! git cat-file -e "$LAST^{commit}" 2>/dev/null; then
-            LAST=$(git merge-base HEAD "upstream/${{ steps.upstream.outputs.branch }}" || true)
-          fi
-          echo "last=$LAST" >> "$GITHUB_OUTPUT"
-          echo "Last synchronized upstream commit: ${LAST:-none}"
-
-      - name: Collect new upstream commits
-        id: delta
-        run: |
-          LAST="${{ steps.state.outputs.last }}"
-          HEAD_SHA="${{ steps.upstream.outputs.head }}"
-          if [ -n "$LAST" ] && git merge-base --is-ancestor "$HEAD_SHA" HEAD; then
-            echo "count=0" >> "$GITHUB_OUTPUT"
-            echo "Upstream is already fully merged."
-            exit 0
-          fi
-          if [ -n "$LAST" ]; then
-            RANGE="$LAST..$HEAD_SHA"
-          else
-            RANGE="$HEAD_SHA"
-          fi
-          git log --no-merges --pretty=format:'- %h %s (%an)' "$RANGE" > /tmp/upstream-commits.md || true
-          COUNT=$(git rev-list --count "$RANGE" || echo 0)
-          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
-          echo "range=$RANGE" >> "$GITHUB_OUTPUT"
-          echo "$COUNT new upstream commit(s)."
-
-      - name: Create synchronization branch
-        if: steps.delta.outputs.count != '0'
-        run: |
-          BRANCH="sync/upstream-$(date -u +%Y-%m-%d)"
-          git checkout -B "$BRANCH"
-          echo "SYNC_BRANCH=$BRANCH" >> "$GITHUB_ENV"
-          echo "Created $BRANCH"
-
-      - name: Merge upstream
-        id: merge
-        if: steps.delta.outputs.count != '0'
-        run: |
-          set +e
-          git merge --no-ff --no-edit "upstream/${{ steps.upstream.outputs.branch }}"
-          STATUS=$?
-          set -e
-          if [ "$STATUS" -eq 0 ]; then
-            echo "conflicts=false" >> "$GITHUB_OUTPUT"
-            echo "SYNC_CONFLICTS=false" >> "$GITHUB_ENV"
-            echo "Upstream merged cleanly."
-            exit 0
-          fi
-          echo "conflicts=true" >> "$GITHUB_OUTPUT"
-          echo "SYNC_CONFLICTS=true" >> "$GITHUB_ENV"
-          git diff --name-only --diff-filter=U > /tmp/conflicts.txt || true
-          echo "Conflicting files:"
-          cat /tmp/conflicts.txt
-
-      - name: Resolve mechanical conflicts only
-        if: steps.merge.outputs.conflicts == 'true'
-        run: |
-          # Only files whose upstream version is always correct for us are
-          # resolved automatically. Anything else goes to a human.
-          MECHANICAL="CHANGELOG.md Cargo.lock"
-          UNRESOLVED=""
-          while IFS= read -r file; do
-            [ -z "$file" ] && continue
-            case " $MECHANICAL " in
-              *" $file "*)
-                git checkout --theirs -- "$file"
-                git add -- "$file"
-                echo "auto-resolved (took upstream): $file"
-                ;;
-              *)
-                UNRESOLVED="$UNRESOLVED $file"
-                ;;
-            esac
-          done < /tmp/conflicts.txt
-          if [ -n "$UNRESOLVED" ]; then
-            printf '%s\n' "$UNRESOLVED" | tr ' ' '\n' | sed '/^$/d' > /tmp/unresolved.txt
-            echo "::warning::Human review required for:$UNRESOLVED"
-            exit 0
-          fi
-          git commit --no-edit
-          echo "SYNC_CONFLICTS=false" >> "$GITHUB_ENV"
-          echo "All conflicts were mechanical; merge committed."
-
-      - name: Report conflicts that need a human
-        if: steps.merge.outputs.conflicts == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [ -s /tmp/unresolved.txt ]; then
-            TITLE="Upstream sync needs manual conflict resolution"
-            BODY=$(printf 'The daily upstream sync could not merge `upstream/%s` automatically.\n\nFiles that need a human decision:\n\n```\n%s\n```\n\nResolve locally:\n\n```bash\ngit remote add upstream %s\ngit fetch upstream\ngit checkout -b sync/manual-$(date -u +%%Y-%%m-%%d)\ngit merge upstream/%s\n```\n\nDo not force a merge that drops MovieZen branding; keep provider modules untouched.\n' "${{ steps.upstream.outputs.branch }}" "$(cat /tmp/unresolved.txt)" "$UPSTREAM_URL" "${{ steps.upstream.outputs.branch }}")
-            EXISTING=$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number' || true)
-            if [ -n "$EXISTING" ]; then
-              gh issue comment "$EXISTING" --body "$BODY"
-            else
-              gh issue create --title "$TITLE" --body "$BODY" --label "upstream-sync" || gh issue create --title "$TITLE" --body "$BODY"
-            fi
-            git merge --abort || true
-          fi
-
-      - name: Record synchronization state
-        if: steps.delta.outputs.count != '0' && env.SYNC_CONFLICTS != 'true'
-        run: |
-          cat > "$SYNC_STATE_FILE" <<EOF
-          {
-            "upstream_repository": "mesamirh/MovieBox-Tui",
-            "upstream_branch": "${{ steps.upstream.outputs.branch }}",
-            "upstream_commit": "${{ steps.upstream.outputs.head }}",
-            "synchronized_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          }
-          EOF
-          git add "$SYNC_STATE_FILE"
-          git commit -m "chore(sync): record upstream ${{ steps.upstream.outputs.head }}" || true
-
-      - name: Verify branding survived the merge
-        if: steps.delta.outputs.count != '0' && env.SYNC_CONFLICTS != 'true'
-        run: bash "$BRANDING_GUARD"
-
-      - name: Install Rust toolchain
-        if: steps.delta.outputs.count != '0' && env.SYNC_CONFLICTS != 'true'
+      - name: Install Rust toolchain and audit tooling
+        if: steps.result.outputs.status == 'clean'
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.90.0
           components: rustfmt, clippy
 
-      - name: Run the test suite
-        id: tests
-        if: steps.delta.outputs.count != '0' && env.SYNC_CONFLICTS != 'true'
-        continue-on-error: true
-        env:
-          MOVIEZEN_CONFIG_DIR: ${{ runner.temp }}/sync_config
-          MOVIEZEN_DATA_DIR: ${{ runner.temp }}/sync_data
+      - name: Install cargo-audit
+        if: steps.result.outputs.status == 'clean'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      - name: Cache cargo
+        if: steps.result.outputs.status == 'clean'
+        uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: "upstream-sync"
+
+      - name: Run required checks
+        id: checks
+        if: steps.result.outputs.status == 'clean'
         run: |
-          set -o pipefail
-          cargo fmt --all -- --check 2>&1 | tee /tmp/fmt.log
-          cargo check --locked 2>&1 | tee /tmp/check.log
-          cargo test --locked 2>&1 | tee /tmp/test.log
+          set +e
+          : > "$OUT_DIR/checks.md"
+          overall=0
+          record() {
+            if [ "$2" -eq 0 ]; then
+              printf -- '- [x] %s\n' "$1" >> "$OUT_DIR/checks.md"
+            else
+              printf -- '- [ ] **%s failed**\n' "$1" >> "$OUT_DIR/checks.md"
+              overall=1
+            fi
+          }
+          run() { local name="$1"; shift; "$@"; record "$name" $?; }
 
-      - name: Test the npm wrapper
-        if: steps.delta.outputs.count != '0' && env.SYNC_CONFLICTS != 'true'
-        continue-on-error: true
-        run: node npm/test/smoke.js
+          run "branding guard" bash .github/scripts/verify-branding.sh
+          run "installer syntax" bash -n install.sh
+          run "synchronization self-test" bash .github/scripts/test-upstream-sync.sh
+          run "npm wrapper smoke test" node npm/test/smoke.js
+          run "package metadata" node .github/scripts/validate-package-metadata.js
+          run "cargo fmt" cargo fmt --all -- --check
+          run "cargo check" cargo check --locked
+          run "cargo clippy" cargo clippy --all-targets --all-features --locked -- -D warnings
+          MOVIEZEN_CONFIG_DIR="$RUNNER_TEMP/sync_config" MOVIEZEN_DATA_DIR="$RUNNER_TEMP/sync_data" \
+            run "cargo test" cargo test --locked
+          run "cargo audit" cargo audit
 
-      - name: Push the synchronization branch
-        if: steps.delta.outputs.count != '0' && env.SYNC_CONFLICTS != 'true' && inputs.dry_run != true
-        run: git push --force-with-lease origin "$SYNC_BRANCH"
+          echo "ok=$([ "$overall" -eq 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          cat "$OUT_DIR/checks.md"
+          exit 0
 
-      - name: Open or update the synchronization pull request
-        if: steps.delta.outputs.count != '0' && env.SYNC_CONFLICTS != 'true' && inputs.dry_run != true
+      - name: Report a conflict that needs a human
+        if: steps.result.outputs.status == 'conflict'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          TITLE="Upstream sync needs manual conflict resolution"
+          BODY_FILE="$RUNNER_TEMP/conflict-issue.md"
           {
-            printf 'Automated upstream synchronization.\n\n'
-            printf 'Upstream: `%s` (`%s`)\n\n' "$UPSTREAM_URL" "${{ steps.upstream.outputs.branch }}"
-            printf 'Last synchronized commit: `%s`\n\n' "${{ steps.state.outputs.last }}"
-            printf '### Upstream commits in this synchronization\n\n'
-            cat /tmp/upstream-commits.md
-            printf '\n### Checks\n\n'
-            if [ "${{ steps.tests.outcome }}" = "success" ]; then
-              printf -- '- cargo fmt / check / test: passed\n'
+            printf 'The daily upstream sync could not merge `%s/%s` automatically.\n\n' \
+              "upstream" "${{ steps.result.outputs.upstream_branch }}"
+            printf 'Upstream head: `%s`  \nBaseline: `%s`\n\n' \
+              "${{ steps.result.outputs.upstream_head }}" "${{ steps.result.outputs.baseline }}"
+            printf '### Files that need a human decision\n\n```\n'
+            cat "$OUT_DIR/conflicts.md" 2>/dev/null || true
+            printf '```\n\n### How to resolve\n\n```bash\n'
+            printf 'git remote add upstream %s\n' "$UPSTREAM_URL"
+            printf 'git fetch upstream\ngit checkout -b sync/manual-$(date +%%Y-%%m-%%d)\n'
+            printf 'git merge upstream/%s\n' "${{ steps.result.outputs.upstream_branch }}"
+            printf '# keep MovieZen branding and the moviebox provider interfaces\n'
+            printf 'bash .github/scripts/verify-branding.sh\ncargo test --locked\n'
+            printf '```\n\nSee docs/UPSTREAM_SYNC.md for the full procedure.\n'
+          } > "$BODY_FILE"
+
+          EXISTING=$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number' || true)
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body-file "$BODY_FILE"
+          else
+            gh issue create --title "$TITLE" --body-file "$BODY_FILE" --label upstream-sync \
+              || gh issue create --title "$TITLE" --body-file "$BODY_FILE"
+          fi
+
+      - name: Push the synchronization branch
+        if: steps.result.outputs.status == 'clean' && inputs.dry_run != true
+        run: |
+          if git show-ref --verify --quiet "refs/remotes/origin/$SYNC_BRANCH"; then
+            git push --force-with-lease origin "$SYNC_BRANCH"
+          else
+            git push origin "$SYNC_BRANCH"
+          fi
+
+      - name: Open or update the synchronization pull request
+        if: steps.result.outputs.status == 'clean' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BODY="$RUNNER_TEMP/pr-body.md"
+          CHECKS_OK="${{ steps.checks.outputs.ok }}"
+          {
+            printf 'Automated upstream synchronization — **integration candidate, do not release from it**.\n\n'
+            printf '| Field | Value |\n| :--- | :--- |\n'
+            printf '| Upstream | `mesamirh/MovieBox-Tui` (`%s`) |\n' "${{ steps.result.outputs.upstream_branch }}"
+            printf '| Upstream head | `%s` |\n' "${{ steps.result.outputs.upstream_head }}"
+            printf '| Previous baseline | `%s` |\n' "${{ steps.result.outputs.baseline }}"
+            printf '| Commit range | `%s` |\n' "${{ steps.result.outputs.range }}"
+            printf '| New upstream commits | %s |\n' "${{ steps.result.outputs.commit_count }}"
+            printf '| Conflicts auto-resolved | %s |\n\n' "${{ steps.result.outputs.mechanical_only }}"
+            printf '### Imported upstream commits\n\n'
+            cat "$OUT_DIR/commits.md" 2>/dev/null || true
+            printf '\n### Modified files\n\n'
+            cat "$OUT_DIR/files.md" 2>/dev/null || true
+            printf '\n### Conflict report\n\n'
+            if [ "${{ steps.result.outputs.mechanical_only }}" = "true" ]; then
+              printf 'Only mechanical conflicts occurred (`CHANGELOG.md`, `Cargo.lock`); the upstream version was taken for those files. No MovieZen change was discarded.\n'
             else
-              printf -- '- cargo fmt / check / test: FAILED, see the workflow logs before merging\n'
+              printf 'No conflicts: the merge was clean.\n'
             fi
-            printf -- '- branding guard: passed\n'
-            printf -- '- npm wrapper smoke test: see job log\n\n'
-            printf 'This pull request is an integration candidate. It never publishes a release and never pushes to `main`.\n'
-          } > /tmp/pr-body.md
+            printf '\n### Potential breaking changes\n\n'
+            cat "$OUT_DIR/breaking.md" 2>/dev/null || true
+            printf '\n### Checks\n\n'
+            cat "$OUT_DIR/checks.md" 2>/dev/null || true
+            printf '\n### Test plan\n\n'
+            printf '1. Review the diff for anything that touches MovieZen identity, the npm wrapper or the installers.\n'
+            printf '2. Confirm `src/branding.rs`, `npm/` and `install*.sh` are unchanged or only upstream-improved.\n'
+            printf '3. Verify the `moviebox` provider module still builds and its identifiers are intact.\n'
+            printf '4. Run `cargo run -- --version`, `cargo run -- --logo` and `node npm/test/smoke.js` locally.\n'
+            printf '5. Merge only when every check above is green and the breaking-change list is understood.\n'
+            printf '\nMerging this pull request does **not** publish a release; releases require an explicit dispatch.\n'
+          } > "$BODY"
 
           DRAFT=""
-          if [ "${{ steps.tests.outcome }}" != "success" ]; then
+          if [ "$CHECKS_OK" != "true" ]; then
             DRAFT="--draft"
           fi
 
-          EXISTING=$(gh pr list --head "$SYNC_BRANCH" --json number --jq '.[0].number' || true)
+          EXISTING=$(gh pr list --head "$SYNC_BRANCH" --state open --json number --jq '.[0].number' || true)
           if [ -n "$EXISTING" ]; then
-            gh pr edit "$EXISTING" --body-file /tmp/pr-body.md
-            gh pr comment "$EXISTING" --body "Re-ran the sync: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            gh pr edit "$EXISTING" --body-file "$BODY"
+            gh pr comment "$EXISTING" --body "Re-ran the synchronization on $(date -u +%Y-%m-%dT%H:%M:%SZ) against \`${{ steps.result.outputs.upstream_head }}\`."
           else
-            gh pr create \
-              --base main \
-              --head "$SYNC_BRANCH" \
-              --title "chore(sync): merge upstream ${{ steps.upstream.outputs.branch }} ($(date -u +%Y-%m-%d))" \
-              --body-file /tmp/pr-body.md \
-              --label "upstream-sync" $DRAFT || \
-            gh pr create \
-              --base main \
-              --head "$SYNC_BRANCH" \
-              --title "chore(sync): merge upstream ${{ steps.upstream.outputs.branch }} ($(date -u +%Y-%m-%d))" \
-              --body-file /tmp/pr-body.md $DRAFT
+            TITLE="chore(sync): merge upstream ${{ steps.result.outputs.upstream_branch }} ($(date -u +%Y-%m-%d))"
+            gh pr create --base "$TARGET_BRANCH" --head "$SYNC_BRANCH" --title "$TITLE" --body-file "$BODY" --label upstream-sync $DRAFT \
+              || gh pr create --base "$TARGET_BRANCH" --head "$SYNC_BRANCH" --title "$TITLE" --body-file "$BODY" $DRAFT
           fi
 
       - name: Summarize
+        if: always()
         run: |
+          if [ -f "$OUT_DIR/summary.md" ]; then
+            cat "$OUT_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
           {
-            echo "### Upstream sync"
-            echo ""
-            echo "- Upstream branch: \`${{ steps.upstream.outputs.branch }}\`"
-            echo "- New upstream commits: ${{ steps.delta.outputs.count }}"
-            echo "- Conflicts: ${{ steps.merge.outputs.conflicts }}"
-            echo "- Tests: ${{ steps.tests.outcome }}"
+            printf '\n| Checks | %s |\n' "${{ steps.checks.outputs.ok }}"
+            printf '\nSafe mode: this run cannot merge or publish.\n'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail when the sync needs attention
+        if: steps.result.outputs.status == 'conflict' || steps.sync.outcome == 'failure'
+        run: |
+          echo "::error::Upstream synchronization needs a human. See the issue and docs/UPSTREAM_SYNC.md."
+          exit 1
