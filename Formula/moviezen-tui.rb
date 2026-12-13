@@ -2,7 +2,7 @@
 # by .github/workflows/manifests.yml every time a MovieZen release is published;
 # they stay empty until the first MovieZen release exists.
 class MoviezenTui < Formula
-  VERSION = "0.1.30"
+  VERSION = "0.2.0"
   MACOS_SHA256 = ""
   LINUX_X64_SHA256 = ""
   LINUX_ARM64_SHA256 = ""
