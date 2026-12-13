@@ -17,7 +17,7 @@ exclude = [
     "npm/",
     "REBRANDING.md",
 ]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Terminal interface to find, download, and stream movies, TV shows, and live TV using local media players."
 repository = "https://github.com/sufiyan-sabeel/MovieZen-TUI"
