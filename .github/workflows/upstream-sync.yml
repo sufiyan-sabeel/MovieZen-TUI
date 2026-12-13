@@ -47,9 +47,6 @@ jobs:
     name: Synchronize upstream
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    env:
-      # `runner` is only available inside a job, never at workflow level.
-      OUT_DIR: ${{ runner.temp }}/upstream-sync
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -57,6 +54,11 @@ jobs:
           ref: ${{ env.TARGET_BRANCH }}
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare the report directory
+        # `runner` is only available inside a step, so OUT_DIR is exported to the
+        # job environment here instead of being set in an env: block.
+        run: echo "OUT_DIR=$RUNNER_TEMP/upstream-sync" >> "$GITHUB_ENV"
 
       - name: Configure git identity
         run: |
@@ -72,7 +74,6 @@ jobs:
           TARGET_BRANCH: ${{ env.TARGET_BRANCH }}
           SYNC_BRANCH: ${{ env.SYNC_BRANCH }}
           BASELINE_FILE: ${{ env.BASELINE_FILE }}
-          OUT_DIR: ${{ env.OUT_DIR }}
           FORCE_RESYNC: ${{ inputs.force && '1' || '0' }}
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
         run: bash .github/scripts/upstream-sync.sh
