@@ -446,6 +446,7 @@ jobs:
     environment: release
     permissions:
       contents: read
+      id-token: write # provenance, and npm trusted publishing without a token
     steps:
       - uses: actions/checkout@v7
 
@@ -453,6 +454,9 @@ jobs:
         with:
           node-version: 20
           registry-url: "https://registry.npmjs.org"
+
+      - name: Use a current npm (trusted publishing needs 11.5.1+)
+        run: npm install -g npm@latest
 
       - name: Sync package version and licenses into the npm wrapper
         run: |
@@ -483,11 +487,29 @@ jobs:
           fi
 
       - name: Publish to npm
+        id: npm_publish
         if: steps.npm_check.outputs.publish == 'true'
         working-directory: npm
+        continue-on-error: true
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --access public --provenance
+
+      - name: Explain an npm publishing failure
+        if: steps.npm_publish.outcome == 'failure'
+        run: |
+          {
+            printf '### npm publish failed\n\n'
+            printf 'The GitHub release was published, but the npm package was not.\n\n'
+            printf 'Publishing needs one of these, once:\n\n'
+            printf '1. **Token** — add a repository secret `NPM_TOKEN` (npm automation token).\n'
+            printf '2. **Trusted publishing (no token)** — on npmjs.com open the `moviezen-tui`\n'
+            printf '   package → Settings → Trusted Publisher → GitHub Actions and set\n'
+            printf '   owner `sufiyan-sabeel`, repository `MovieZen-TUI`, workflow `release.yml`.\n\n'
+            printf 'After that, re-run this workflow, or dispatch **Publish npm package**.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::npm publish failed: add NPM_TOKEN or configure npm trusted publishing, then re-run."
+          exit 1
 
       - name: Verify the published package
         run: |

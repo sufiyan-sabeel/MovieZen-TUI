@@ -52,6 +52,28 @@ exercises the real code path: download, checksum verification, extraction,
 argument forwarding, exit-code forwarding, checksum-mismatch refusal and cache
 reuse. No network access is required.
 
+## Authentication
+
+The package `moviezen-tui` is owned by the npm account `sufiyan-sabeel-cli`, so
+only that account can publish. Two ways to give CI the right to publish:
+
+| Option | Setup | Notes |
+| :--- | :--- | :--- |
+| Token | repository secret `NPM_TOKEN` (npm **automation** token) | simplest; rotate it when needed |
+| Trusted publishing | npmjs.com → `moviezen-tui` → Settings → Trusted Publisher → GitHub Actions: owner `sufiyan-sabeel`, repository `MovieZen-TUI`, workflow `release.yml` (and `npm-publish.yml` for the manual workflow) | no long-lived secret; the job proves its identity with `id-token: write` |
+
+Both workflows upgrade npm before publishing, because trusted publishing needs
+npm 11.5.1 or newer. Without either option the publish step fails with
+`ENEEDAUTH`, the GitHub release is still published, and the job writes the two
+options into its run summary.
+
+To publish a version whose GitHub release already exists (for example after
+adding the credentials), dispatch **Publish npm package**:
+
+```bash
+gh workflow run npm-publish.yml -f version=0.3.0
+```
+
 ## Publishing checklist
 
 1. `node npm/test/smoke.js` passes.

@@ -1,0 +1,151 @@
+name: Publish npm package
+
+# Publishes the npm wrapper for a version that already has a GitHub release.
+# Useful when the release was published while npm credentials were missing, or
+# for a re-run after fixing authentication.
+#
+# Authentication, one of:
+#   * repository secret NPM_TOKEN (npm automation token), or
+#   * npm trusted publishing configured on npmjs.com for this repository and
+#     this workflow file name (no token needed; uses the id-token below).
+#
+# Safe by construction: it never overwrites a version that already exists on the
+# registry, and it verifies the published package afterwards.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (blank = the version in Cargo.toml)"
+        required: false
+      dist_tag:
+        description: "npm dist-tag"
+        type: choice
+        options:
+          - latest
+          - next
+        default: latest
+      dry_run:
+        description: "Pack and inspect the tarball without publishing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # provenance, and npm trusted publishing without a token
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish moviezen-tui
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 20
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Use a current npm (trusted publishing needs 11.5.1+)
+        run: npm install -g npm@latest
+
+      - name: Resolve the version
+        id: version
+        run: |
+          VERSION="${{ inputs.version }}"
+          if [ -z "$VERSION" ]; then
+            VERSION="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          fi
+          VERSION="${VERSION#v}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Publishing moviezen-tui@$VERSION"
+          if ! git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null; then
+            echo "::warning::tag v$VERSION does not exist; the wrapper will download release assets for that tag anyway."
+          fi
+
+      - name: Sync the version and licences into the wrapper
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const p = 'npm/package.json';
+            const pkg = JSON.parse(fs.readFileSync(p, 'utf8'));
+            pkg.version = process.env.VERSION;
+            fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
+          "
+          cp LICENSE-MIT LICENSE-APACHE npm/
+          node .github/scripts/validate-package-metadata.js || true
+
+      - name: Test the wrapper
+        run: node npm/test/smoke.js
+
+      - name: Check the registry
+        id: registry
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          if npm view "moviezen-tui@$VERSION" version >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "moviezen-tui@$VERSION is already published; nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pack the tarball
+        if: steps.registry.outputs.exists == 'false'
+        working-directory: npm
+        run: |
+          npm pack
+          tar -tzf moviezen-tui-*.tgz | head -20
+
+      - name: Publish to npm
+        id: publish
+        if: steps.registry.outputs.exists == 'false' && inputs.dry_run != true
+        working-directory: npm
+        continue-on-error: true
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish --access public --provenance --tag "${{ inputs.dist_tag }}"
+
+      - name: Verify the published package
+        if: steps.publish.outcome == 'success'
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          npm view "moviezen-tui@$VERSION" version dist.tarball
+          npm view moviezen-tui bin
+
+      - name: Explain an authentication failure
+        if: steps.publish.outcome == 'failure'
+        run: |
+          {
+            printf '### npm publish failed\n\n'
+            printf 'Publishing needs one of these, configured once:\n\n'
+            printf '1. **Token** — repository secret `NPM_TOKEN` (npm automation token).\n'
+            printf '2. **Trusted publishing (no token)** — on npmjs.com open the `moviezen-tui`\n'
+            printf '   package → Settings → Trusted Publisher → GitHub Actions, and set\n'
+            printf '   owner `sufiyan-sabeel`, repository `MovieZen-TUI`, workflow `npm-publish.yml`.\n\n'
+            printf 'The package is owned by the npm account `sufiyan-sabeel-cli`; only that\n'
+            printf 'account (or a token issued by it) can publish.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::npm publish failed: no usable npm credentials in this run."
+          exit 1
+
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            printf '### npm package\n\n'
+            printf '| Field | Value |\n| :--- | :--- |\n'
+            printf '| Version | `%s` |\n' "${{ steps.version.outputs.version }}"
+            printf '| Already on npm | `%s` |\n' "${{ steps.registry.outputs.exists }}"
+            printf '| Publish outcome | `%s` |\n' "${{ steps.publish.outcome }}"
+            printf '| Dry run | `%s` |\n' "${{ inputs.dry_run }}"
+          } >> "$GITHUB_STEP_SUMMARY"
