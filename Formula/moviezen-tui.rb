@@ -3,9 +3,9 @@
 # they stay empty until the first MovieZen release exists.
 class MoviezenTui < Formula
   VERSION = "0.3.0"
-  MACOS_SHA256 = "83edeff5557db4ab483cc59e0749b427ffe38ff06edd2520a27af6d00a4b9584"
-  LINUX_X64_SHA256 = "37e323fe4ef4afda9230a0fb12ee027c0419ec297ee108e3e8510f58f2bf6074"
-  LINUX_ARM64_SHA256 = "4e64239a0e8fd545911b495df2de57e7ea92f5bf0f299716cad6515cc3e36dc4"
+  MACOS_SHA256 = "8bf0b6b61a65a6603d7702780899ec803e3e8a1fc359735677c80d52e7aed7f3"
+  LINUX_X64_SHA256 = "0b6f67dd491698eb58803789e7e641a602c4eba013ea6dfce24ca4b13f71db76"
+  LINUX_ARM64_SHA256 = "18deefc29f5d024da5abd1ac4b602f72c6a0545fa3b2e9b2ba76b2f32136a5c4"
 
   desc "Stream movies, shows, anime, and live TV from your terminal"
   homepage "https://github.com/sufiyan-sabeel/MovieZen-TUI"
