@@ -52,7 +52,30 @@ jobs:
           cp -R book/. _site/docs/
           # Keep the book's own 404 page reachable under /docs/.
           if [ -f book/404.html ]; then cp book/404.html _site/docs/404.html; fi
-          printf 'User-agent: *\nAllow: /\n' > _site/robots.txt
+          # robots.txt and sitemap.xml are generated from what was actually
+          # built, so they never drift from the published pages.
+          BASE="https://sufiyan-sabeel.github.io/MovieZen-TUI"
+          {
+            printf 'User-agent: *\nAllow: /\n\n'
+            printf 'Sitemap: %s/sitemap.xml\n' "$BASE"
+          } > _site/robots.txt
+          {
+            printf '<?xml version="1.0" encoding="UTF-8"?>\n'
+            printf '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            printf '  <url><loc>%s/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n' "$BASE"
+            for file in $(cd book && find . -maxdepth 1 -name '*.html' ! -name '404.html' ! -name 'print.html' | sort); do
+              page="${file#./}"
+              page="${page%.html}"
+              if [ "$page" = "index" ]; then
+                loc="$BASE/docs/"
+              else
+                loc="$BASE/docs/$page.html"
+              fi
+              printf '  <url><loc>%s</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>\n' "$loc"
+            done
+            printf '</urlset>\n'
+          } > _site/sitemap.xml
+          printf 'Sitemap URLs: %s\n' "$(grep -c '<loc>' _site/sitemap.xml)"
           find _site -maxdepth 2 -name '*.html' | sort | head -20
           du -sh _site
       - name: Setup Pages
