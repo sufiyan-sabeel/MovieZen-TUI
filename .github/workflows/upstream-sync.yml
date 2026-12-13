@@ -41,14 +41,15 @@ env:
   TARGET_BRANCH: main
   SYNC_BRANCH: automation/upstream-sync
   BASELINE_FILE: .github/upstream-sync.json
-  OUT_DIR: ${{ runner.temp }}/upstream-sync
-  SAFE_MODE: "true"
 
 jobs:
   sync:
     name: Synchronize upstream
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # `runner` is only available inside a job, never at workflow level.
+      OUT_DIR: ${{ runner.temp }}/upstream-sync
     steps:
       - name: Checkout
         uses: actions/checkout@v7

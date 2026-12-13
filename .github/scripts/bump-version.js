@@ -80,6 +80,18 @@ function main() {
   if (newCargo !== cargo) changes.push('Cargo.toml');
   if (!dryRun) fs.writeFileSync(cargoPath, newCargo);
 
+  // Cargo.lock records the root package version; --locked fails if it drifts.
+  const lockPath = path.join(root, 'Cargo.lock');
+  if (fs.existsSync(lockPath)) {
+    const lock = fs.readFileSync(lockPath, 'utf8');
+    const newLock = lock.replace(
+      /(\[\[package\]\]\nname = "moviezen-tui"\nversion = ")[^"]+(")/,
+      `$1${target}$2`,
+    );
+    if (newLock !== lock) changes.push('Cargo.lock');
+    if (!dryRun) fs.writeFileSync(lockPath, newLock);
+  }
+
   const npmPath = path.join(root, 'npm', 'package.json');
   const pkg = JSON.parse(fs.readFileSync(npmPath, 'utf8'));
   if (pkg.version !== target) {

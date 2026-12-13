@@ -133,7 +133,11 @@ mod tests {
     #[test]
     fn installer_wordmark_lines_are_aligned() {
         for line in LOGO_INSTALLER.lines() {
-            assert_eq!(line.width(), LOGO_INSTALLER_WIDTH as usize, "line: {line:?}");
+            assert_eq!(
+                line.width(),
+                LOGO_INSTALLER_WIDTH as usize,
+                "line: {line:?}"
+            );
         }
     }
 
