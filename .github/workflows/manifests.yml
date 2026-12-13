@@ -13,7 +13,11 @@ on:
 
 jobs:
   update-manifests:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # Run whenever the Release workflow finished without being cancelled; the
+    # release_gate step below decides whether a release actually exists, so a
+    # failed optional job (for example npm without a token) cannot block the
+    # Homebrew and Scoop update.
+    if: ${{ github.event_name == 'workflow_dispatch' || !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

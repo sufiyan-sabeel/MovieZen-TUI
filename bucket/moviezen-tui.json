@@ -9,11 +9,11 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/sufiyan-sabeel/MovieZen-TUI/releases/download/v0.2.1/MovieZen_Windows_x64.zip",
-      "hash": ""
+      "hash": "bd66d91d645c8c231fadc19ce80505c50e3aaa0f12e5b01112f1d8554fa25ffd"
     },
     "arm64": {
       "url": "https://github.com/sufiyan-sabeel/MovieZen-TUI/releases/download/v0.2.1/MovieZen_Windows_arm64.zip",
-      "hash": ""
+      "hash": "12353b191cb6d5f3bea5008be7adc567a414f3b09a168b2a5847dc93ef506351"
     }
   },
   "bin": [
