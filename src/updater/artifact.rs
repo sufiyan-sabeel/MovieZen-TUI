@@ -18,6 +18,7 @@ pub enum TargetPlatform {
     MacosUniversal,
     LinuxX64,
     LinuxArm64,
+    LinuxArmv7,
     WindowsX64,
     WindowsArm64,
 }
@@ -41,6 +42,9 @@ impl TargetPlatform {
             "linux" => match arch {
                 "x86_64" | "x86-64" | "x64" | "amd64" => Some(Self::LinuxX64),
                 "aarch64" | "arm64" => Some(Self::LinuxArm64),
+                // 32-bit ARM userland (`uname -m` armv7l, or armv8l on a 64-bit
+                // SoC running a 32-bit OS). armv6 devices cannot run these.
+                "arm" | "armv7" | "armv7l" => Some(Self::LinuxArmv7),
                 _ => None,
             },
             "windows" => match arch {
@@ -57,6 +61,7 @@ impl TargetPlatform {
             Self::MacosUniversal => "MovieZen_macOS_Universal.tar.gz",
             Self::LinuxX64 => "MovieZen_Linux_x64.tar.gz",
             Self::LinuxArm64 => "MovieZen_Linux_arm64.tar.gz",
+            Self::LinuxArmv7 => "MovieZen_Linux_armv7.tar.gz",
             Self::WindowsX64 => "MovieZen_Windows_x64.zip",
             Self::WindowsArm64 => "MovieZen_Windows_arm64.zip",
         }

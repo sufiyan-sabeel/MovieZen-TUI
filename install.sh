@@ -378,8 +378,11 @@ if [ "$IS_TERMUX" -eq 1 ]; then
     if [ "$ARCH" = "aarch64" ] || [ "$ARCH" = "arm64" ]; then
         FILE="MovieZen_Android_arm64.tar.gz"
         PLATFORM_NAME="Android Termux (arm64)"
+    elif [ "$ARCH" = "armv7l" ] || [ "$ARCH" = "armv8l" ] || [ "$ARCH" = "armv7" ] || [ "$ARCH" = "arm" ]; then
+        FILE="MovieZen_Android_armv7.tar.gz"
+        PLATFORM_NAME="Android Termux (armv7)"
     else
-        log_error "Unsupported Termux architecture ($ARCH). Only arm64/aarch64 is hosted. Use 'cargo install moviezen-tui'."
+        log_error "Unsupported Termux architecture ($ARCH). arm64/aarch64 and armv7l/arm are hosted. Use 'cargo install moviezen-tui'."
         exit 1
     fi
 elif [ "$OS" = "Darwin" ]; then
@@ -400,8 +403,11 @@ elif [ "$OS" = "Linux" ]; then
         fi
         FILE="MovieZen_Linux_arm64.tar.gz"
         PLATFORM_NAME="Linux (arm64)"
+    elif [ "$ARCH" = "armv7l" ] || [ "$ARCH" = "armv8l" ] || [ "$ARCH" = "armv7" ] || [ "$ARCH" = "arm" ]; then
+        FILE="MovieZen_Linux_armv7.tar.gz"
+        PLATFORM_NAME="Linux (armv7)"
     else
-        log_error "Unsupported Linux architecture ($ARCH). Only x86_64 and arm64 are supported."
+        log_error "Unsupported Linux architecture ($ARCH). x86_64, arm64 and armv7 are supported."
         exit 1
     fi
 elif case "$OS" in MINGW*|MSYS*|CYGWIN*) true ;; *) false ;; esac; then

@@ -69,6 +69,51 @@ expect('Formula: version must match Cargo.toml', formula.includes(`VERSION = "${
 expect('Scoop manifest: version must match Cargo.toml', scoop.version === cargoVersion);
 expect('Scoop manifest: must install the moviezen binary', JSON.stringify(scoop.bin || '').includes('moviezen'));
 
+// ------------------------------------------------- release asset coverage
+// Every platform the project claims must have a build target and an archive
+// name in the release workflow, or the release silently ships fewer binaries.
+const releaseWorkflow = read('.github/workflows/release.yml');
+const expectedTargets = [
+    'x86_64-unknown-linux-musl',
+    'aarch64-unknown-linux-musl',
+    'armv7-unknown-linux-musleabihf',
+    'x86_64-apple-darwin',
+    'aarch64-apple-darwin',
+    'x86_64-pc-windows-msvc',
+    'aarch64-pc-windows-msvc',
+    'aarch64-linux-android',
+    'armv7-linux-androideabi',
+];
+for (const target of expectedTargets) {
+    expect(`release.yml: missing build target ${target}`, releaseWorkflow.includes(target));
+}
+
+const expectedAssets = [
+    'MovieZen_Linux_x64.tar.gz',
+    'MovieZen_Linux_arm64.tar.gz',
+    'MovieZen_Linux_armv7.tar.gz',
+    'MovieZen_macOS_Universal.tar.gz',
+    'MovieZen_Windows_x64.zip',
+    'MovieZen_Windows_arm64.zip',
+    'MovieZen_Android_arm64.tar.gz',
+    'MovieZen_Android_armv7.tar.gz',
+];
+for (const asset of expectedAssets) {
+    expect(`release.yml: missing release asset ${asset}`, releaseWorkflow.includes(asset));
+}
+
+const npmPlatform = read('npm/lib/platform.js');
+for (const asset of expectedAssets) {
+    // The wrapper composes names from ASSET_PREFIX, so match the suffix only.
+    const suffix = asset.replace(/^MovieZen_/, '');
+    expect(`npm/lib/platform.js: missing ${asset}`, npmPlatform.includes(suffix));
+}
+
+const installer = read('install.sh');
+for (const asset of expectedAssets.filter((a) => a.endsWith('.tar.gz'))) {
+    expect(`install.sh: missing ${asset}`, installer.includes(asset));
+}
+
 // ------------------------------------------------------------- baseline
 expect('.github/upstream-sync.json: upstream_commit must be a sha', /^[0-9a-f]{40}$/.test(baseline.upstream_commit || ''));
 expect('.github/upstream-sync.json: must name the upstream repository', baseline.upstream_repository === 'mesamirh/MovieBox-Tui');

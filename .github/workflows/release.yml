@@ -72,6 +72,8 @@ jobs:
             os: ubuntu-latest
           - target: aarch64-unknown-linux-musl
             os: ubuntu-latest
+          - target: armv7-unknown-linux-musleabihf
+            os: ubuntu-latest
           - target: x86_64-apple-darwin
             os: macos-latest
           - target: aarch64-apple-darwin
@@ -117,8 +119,23 @@ jobs:
           sudo apt-get install -y qemu-user-static || sudo apt-get install -y qemu-user || true
 
       - name: Smoke-test produced Unix binary
-        if: matrix.os != 'windows-latest' && matrix.target != 'aarch64-unknown-linux-musl'
+        if: >-
+          matrix.os != 'windows-latest' &&
+          matrix.target != 'aarch64-unknown-linux-musl' &&
+          matrix.target != 'armv7-unknown-linux-musleabihf'
         run: target/${{ matrix.target }}/release/moviezen --version
+
+      - name: Smoke-test ARMv7 binary under QEMU
+        if: matrix.target == 'armv7-unknown-linux-musleabihf'
+        continue-on-error: true
+        run: |
+          if command -v qemu-arm-static >/dev/null 2>&1; then
+            qemu-arm-static "target/${{ matrix.target }}/release/moviezen" --version
+          elif command -v qemu-arm >/dev/null 2>&1; then
+            qemu-arm "target/${{ matrix.target }}/release/moviezen" --version
+          else
+            echo "qemu-arm is not available on this runner; skipping the armv7 smoke test"
+          fi
 
       - name: Smoke-test AArch64 binary under QEMU
         if: matrix.target == 'aarch64-unknown-linux-musl'
@@ -163,6 +180,8 @@ jobs:
             tar -czvf MovieZen_Linux_x64.tar.gz -C dist .
           elif [ "${{ matrix.target }}" == "aarch64-unknown-linux-musl" ]; then
             tar -czvf MovieZen_Linux_arm64.tar.gz -C dist .
+          elif [ "${{ matrix.target }}" == "armv7-unknown-linux-musleabihf" ]; then
+            tar -czvf MovieZen_Linux_armv7.tar.gz -C dist .
           else
             tar -czvf moviezen-${{ matrix.target }}.tar.gz -C dist .
           fi
@@ -232,11 +251,25 @@ jobs:
           path: MovieZen_macOS_Universal.tar.gz
 
   build-android:
-    name: Build Android (aarch64-linux-android)
+    name: Build Android (${{ matrix.target }})
     needs: [check-version, preflight]
     if: needs.check-version.outputs.is_new == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-linux-android
+            clang: aarch64-linux-android24-clang
+            interp: /system/bin/linker64
+            asset: MovieZen_Android_arm64.tar.gz
+            artifact: binary-aarch64-linux-android
+          - target: armv7-linux-androideabi
+            clang: armv7a-linux-androideabi24-clang
+            interp: /system/bin/linker
+            asset: MovieZen_Android_armv7.tar.gz
+            artifact: binary-armv7-linux-androideabi
     steps:
       - uses: actions/checkout@v7
 
@@ -244,11 +277,11 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.90.0
-          targets: aarch64-linux-android
+          targets: ${{ matrix.target }}
 
       - uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: "release-build-android-aarch64"
+          prefix-key: "release-build-android-${{ matrix.target }}"
 
       - name: Setup Android NDK
         id: setup-ndk
@@ -262,31 +295,35 @@ jobs:
           TOOLCHAIN="${{ steps.setup-ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin"
           echo "$TOOLCHAIN" >> $GITHUB_PATH
           export PATH="$TOOLCHAIN:$PATH"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$TOOLCHAIN/aarch64-linux-android24-clang"
-          export CC_aarch64_linux_android="$TOOLCHAIN/aarch64-linux-android24-clang"
-          export AR_aarch64_linux_android="$TOOLCHAIN/llvm-ar"
+          TARGET="${{ matrix.target }}"
+          UPPER="$(printf '%s' "$TARGET" | tr 'a-z-' 'A-Z_')"
+          CLANG="$TOOLCHAIN/${{ matrix.clang }}"
+          export "CARGO_TARGET_${UPPER}_LINKER=$CLANG"
+          export "CC_${TARGET//-/_}=$CLANG"
+          export "AR_${TARGET//-/_}=$TOOLCHAIN/llvm-ar"
+          export "CFLAGS_${TARGET//-/_}=-O2"
 
-          cargo build --release --all-features --locked --target aarch64-linux-android
+          cargo build --release --all-features --locked --target "$TARGET"
 
       - name: Validate Android ELF headers
         run: |
-          BIN="target/aarch64-linux-android/release/moviezen"
+          BIN="target/${{ matrix.target }}/release/moviezen"
           readelf -lW "$BIN" | grep -F "PHDR" || { echo "::error::Missing PT_PHDR"; exit 1; }
-          readelf -lW "$BIN" | grep -F "/system/bin/linker64" || { echo "::error::Missing Android PT_INTERP"; exit 1; }
+          readelf -lW "$BIN" | grep -F "${{ matrix.interp }}" || { echo "::error::Missing Android PT_INTERP"; exit 1; }
 
       - name: Archive Android
         run: |
           mkdir dist
-          cp target/aarch64-linux-android/release/moviezen dist/
+          cp "target/${{ matrix.target }}/release/moviezen" dist/
           cp README.md dist/
           cp LICENSE-* dist/ || true
-          tar -czvf MovieZen_Android_arm64.tar.gz -C dist .
+          tar -czvf "${{ matrix.asset }}" -C dist .
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: binary-aarch64-linux-android
-          path: MovieZen_Android_arm64.tar.gz
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.asset }}
 
   release:
     name: Create Release
@@ -349,7 +386,9 @@ jobs:
           EXPECTED=(
             "MovieZen_Linux_x64.tar.gz"
             "MovieZen_Linux_arm64.tar.gz"
+            "MovieZen_Linux_armv7.tar.gz"
             "MovieZen_Android_arm64.tar.gz"
+            "MovieZen_Android_armv7.tar.gz"
             "MovieZen_macOS_Universal.tar.gz"
             "MovieZen_Windows_x64.zip"
             "MovieZen_Windows_arm64.zip"

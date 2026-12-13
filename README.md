@@ -154,12 +154,16 @@ Your configuration and library are never touched by the uninstaller. Remove them
 | :--- | :--- | :--- | :--- |
 | Linux | x64 | `MovieZen_Linux_x64.tar.gz` | yes |
 | Linux | arm64 | `MovieZen_Linux_arm64.tar.gz` | yes |
+| Linux | armv7 (32-bit ARM) | `MovieZen_Linux_armv7.tar.gz` | yes |
 | macOS | x64 + arm64 (universal) | `MovieZen_macOS_Universal.tar.gz` | yes |
 | Windows | x64 | `MovieZen_Windows_x64.zip` | yes |
 | Windows | arm64 | `MovieZen_Windows_arm64.zip` | yes |
 | Android (Termux) | arm64 | `MovieZen_Android_arm64.tar.gz` | yes, when the npm runtime works under Termux |
+| Android (Termux) | armv7 (32-bit ARM) | `MovieZen_Android_armv7.tar.gz` | yes, when the npm runtime works under Termux |
 
-Other architectures are not claimed until a verified build exists. The npm wrapper refuses unsupported targets instead of guessing.
+The Linux and Android builds are static (musl / NDK), so no runtime libraries are needed. The armv7 builds target 32-bit ARM userlands: `armv7l`, and `armv8l` when a 64-bit SoC runs a 32-bit OS (for example Raspberry Pi OS 32-bit). ARMv6 devices (Raspberry Pi 1, Zero) cannot run them — use `cargo install moviezen-tui --locked` there.
+
+Windows on 32-bit ARM is not built: Rust has no stable standard library for it. macOS is universal, so there is no separate 32-bit build. Other architectures are not claimed until a verified build exists, and the npm wrapper refuses unsupported targets instead of guessing.
 
 ## Usage
 

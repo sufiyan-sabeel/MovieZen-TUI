@@ -220,6 +220,10 @@ if ($Architecture -eq "ARM64") {
     $PlatformName = "Windows (x64)"
 } else {
     Write-Err "Unsupported Windows architecture: $Architecture"
+    Write-Host "  MovieZen-TUI ships Windows builds for x64 and ARM64 only." -ForegroundColor Yellow
+    Write-Host "  32-bit ARM Windows has no Rust toolchain with a stable standard library," -ForegroundColor Yellow
+    Write-Host "  so there is no armv7 build for it. Use ARM64 Windows, x64 Windows, or" -ForegroundColor Yellow
+    Write-Host "  build from source inside WSL: cargo install moviezen-tui --locked" -ForegroundColor Yellow
     return
 }
 

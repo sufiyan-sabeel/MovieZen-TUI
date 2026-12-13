@@ -54,6 +54,24 @@ check('maps win32 architectures to zip assets', () => {
   assert.strictEqual(resolveTarget('win32', 'arm64').asset, 'MovieZen_Windows_arm64.zip');
 });
 
+check('maps 32-bit ARM Linux to the armv7 asset', () => {
+  const target = resolveTarget('linux', 'arm');
+  assert.strictEqual(target.asset, 'MovieZen_Linux_armv7.tar.gz');
+  assert.strictEqual(target.binary, 'moviezen');
+});
+
+check('maps 32-bit ARM Termux to the Android armv7 asset', () => {
+  const previous = process.env.TERMUX_VERSION;
+  process.env.TERMUX_VERSION = '0.118';
+  try {
+    assert.strictEqual(resolveTarget('linux', 'arm').asset, 'MovieZen_Android_armv7.tar.gz');
+    assert.strictEqual(resolveTarget('linux', 'arm64').asset, 'MovieZen_Android_arm64.tar.gz');
+  } finally {
+    if (previous === undefined) delete process.env.TERMUX_VERSION;
+    else process.env.TERMUX_VERSION = previous;
+  }
+});
+
 check('rejects an unverified architecture', () => {
   assert.throws(() => resolveTarget('linux', 'riscv64'), /no verified build/);
   assert.throws(() => resolveTarget('freebsd', 'x64'), /no verified build/);

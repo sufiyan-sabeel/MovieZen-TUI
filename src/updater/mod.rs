@@ -167,6 +167,11 @@ mod tests {
                     size: Some(11_500_000),
                 },
                 ReleaseAsset {
+                    name: "MovieZen_Linux_armv7.tar.gz".to_string(),
+                    download_url: "https://github.com/sufiyan-sabeel/MovieZen-TUI/releases/download/v0.1.13/MovieZen_Linux_armv7.tar.gz".to_string(),
+                    size: Some(10_500_000),
+                },
+                ReleaseAsset {
                     name: "MovieZen_Windows_x64.zip".to_string(),
                     download_url: "https://github.com/sufiyan-sabeel/MovieZen-TUI/releases/download/v0.1.13/MovieZen_Windows_x64.zip".to_string(),
                     size: Some(13_000_000),
@@ -200,6 +205,11 @@ mod tests {
         let linux_arm64 = TargetPlatform::detect("linux", "aarch64", false).unwrap();
         let linux_arm64_asset = release.find_compatible_asset(linux_arm64).unwrap();
         assert_eq!(linux_arm64_asset.name, "MovieZen_Linux_arm64.tar.gz");
+
+        let linux_armv7 = TargetPlatform::detect("linux", "arm", false).unwrap();
+        let linux_armv7_asset = release.find_compatible_asset(linux_armv7).unwrap();
+        assert_eq!(linux_armv7_asset.name, "MovieZen_Linux_armv7.tar.gz");
+        assert_eq!(linux_armv7.expected_binary_name(), "moviezen");
 
         let win_x64 = TargetPlatform::detect("windows", "x86_64", false).unwrap();
         let win_x64_asset = release.find_compatible_asset(win_x64).unwrap();

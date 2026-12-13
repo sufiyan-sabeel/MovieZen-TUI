@@ -113,7 +113,7 @@ request is open at a time: later runs update it and add a comment.
 1. A synchronization (or any) pull request is merged into `main` by a human.
 2. `release-prep.yml` runs. It decides whether a release is warranted (did any commit touch `src/`, `Cargo.toml`, `Cargo.lock`, `npm/`, the installers, `Formula/` or `bucket/`?), derives the bump from conventional commits (`feat` → minor, `!`/`BREAKING CHANGE` → major, otherwise patch), bumps every manifest with `bump-version.js`, validates the metadata and opens `automation/release` as a pull request.
 3. A human merges the version-bump pull request.
-4. `release.yml` builds the six platform artifacts, generates `SHA256SUMS`, attests provenance and publishes the GitHub release. Publishing happens when any of these is true: `publish_release` is dispatched, the repository variable `MOVIEZEN_PUBLISH_ENABLED` is `true`, or the pushed commit is itself a release bump (`chore(release): vX.Y.Z`).
+4. `release.yml` builds the platform artifacts (x64, arm64 and armv7 for Linux, universal macOS, x64 and arm64 for Windows, arm64 and armv7 for Android), generates `SHA256SUMS`, attests provenance and publishes the GitHub release. Publishing happens when any of these is true: `publish_release` is dispatched, the repository variable `MOVIEZEN_PUBLISH_ENABLED` is `true`, or the pushed commit is itself a release bump (`chore(release): vX.Y.Z`).
 5. The npm job publishes `moviezen-tui` with the same gate, skips a version that already exists on the registry, and verifies the published package afterwards.
 6. `manifests.yml` mirrors the release into the Homebrew formula and the Scoop manifest.
 
