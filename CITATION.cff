@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use MovieZen-TUI in academic or technical work, please cite it as below."
+title: "MovieZen-TUI"
+abstract: "A modern, keyboard-first terminal media interface with cross-platform support: streaming, live TV, batch downloads and hardware player launch, written in Rust."
+type: software
+authors:
+  - family-names: "Sufiyan"
+    given-names: "Umaiz"
+repository-code: "https://github.com/sufiyan-sabeel/MovieZen-TUI"
+url: "https://sufiyan-sabeel.github.io/MovieZen-TUI/"
+license: "MIT OR Apache-2.0"
+version: "0.3.0"
+date-released: "2026-12-13"
+keywords:
+  - terminal
+  - tui
+  - rust
+  - streaming
+  - media-player
+  - cli

@@ -1,0 +1,15 @@
+# Default owner for everything in this repository.
+*       @sufiyan-sabeel
+
+# Branding and distribution surfaces: a change here needs the owner's review.
+/Cargo.toml                     @sufiyan-sabeel
+/src/branding.rs                @sufiyan-sabeel
+/install.sh                     @sufiyan-sabeel
+/install.ps1                    @sufiyan-sabeel
+/npm/                           @sufiyan-sabeel
+/Formula/                       @sufiyan-sabeel
+/bucket/                        @sufiyan-sabeel
+/site/                          @sufiyan-sabeel
+/.github/workflows/             @sufiyan-sabeel
+/.github/scripts/               @sufiyan-sabeel
+/SECURITY.md                    @sufiyan-sabeel
