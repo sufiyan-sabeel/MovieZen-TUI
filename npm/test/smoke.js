@@ -16,6 +16,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
+const pkg = require('../package.json');
 const { resolveTarget } = require('../lib/platform');
 const { parseChecksums } = require('../lib/install');
 
@@ -158,7 +159,7 @@ async function main() {
   const versionRun = await runCli(['--version'], baseEnv);
   check('--version prints the wrapper version without downloading', () => {
     assert.strictEqual(versionRun.status, 0, versionRun.stderr);
-    assert.match(versionRun.stdout, /^moviezen 0\.1\.\d+\n$/);
+    assert.strictEqual(versionRun.stdout, `moviezen ${pkg.version}\n`);
     assert.ok(!fs.existsSync(path.join(workDir, 'cache')), 'nothing should be downloaded for --version');
   });
 

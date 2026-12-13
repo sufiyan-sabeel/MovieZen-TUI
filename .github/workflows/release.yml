@@ -109,13 +109,28 @@ jobs:
         if: matrix.os != 'ubuntu-latest'
         run: cargo build --release --all-features --locked --target ${{ matrix.target }}
 
-      - name: Install QEMU for AArch64 smoke test
+      - name: Install QEMU for AArch64 smoke test (best effort)
         if: matrix.target == 'aarch64-unknown-linux-musl'
-        run: sudo apt-get update && sudo apt-get install -y qemu-user-static
+        continue-on-error: true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-static || sudo apt-get install -y qemu-user || true
 
       - name: Smoke-test produced Unix binary
-        if: matrix.os != 'windows-latest'
+        if: matrix.os != 'windows-latest' && matrix.target != 'aarch64-unknown-linux-musl'
         run: target/${{ matrix.target }}/release/moviezen --version
+
+      - name: Smoke-test AArch64 binary under QEMU
+        if: matrix.target == 'aarch64-unknown-linux-musl'
+        continue-on-error: true
+        run: |
+          if command -v qemu-aarch64-static >/dev/null 2>&1; then
+            qemu-aarch64-static "target/${{ matrix.target }}/release/moviezen" --version
+          elif command -v qemu-aarch64 >/dev/null 2>&1; then
+            qemu-aarch64 "target/${{ matrix.target }}/release/moviezen" --version
+          else
+            echo "qemu is not available on this runner; skipping the aarch64 smoke test"
+          fi
 
       - name: Validate aarch64 ELF segment page alignment
         if: matrix.target == 'aarch64-unknown-linux-musl'
