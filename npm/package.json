@@ -1,6 +1,6 @@
 {
   "name": "moviezen-tui",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "MovieZen-TUI - Your Terminal. Your Cinema. Your Zen. A modern, keyboard-first terminal media interface with cross-platform support.",
   "keywords": [
     "moviezen",
