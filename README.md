@@ -24,6 +24,10 @@ Created by **Umaiz Sufiyan**
 [![npm](https://img.shields.io/npm/v/moviezen-tui.svg?logo=npm&style=flat)](https://www.npmjs.com/package/moviezen-tui)
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg?style=flat)](#license)
 
+[![MovieZen-TUI demo: the landing screen, a title's details with its poster, and the subtitle picker](assets/moviezen-demo-poster.jpg)](https://github.com/sufiyan-sabeel/MovieZen-TUI/blob/main/assets/moviezen-demo.mp4)
+
+▶ **[Watch the 10-second demo](https://github.com/sufiyan-sabeel/MovieZen-TUI/blob/main/assets/moviezen-demo.mp4)** — 1280×720, 3.2 MB
+
 </div>
 
 ## Features
