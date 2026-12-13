@@ -1,9 +1,10 @@
-name: Deploy Documentation
+name: Deploy Website
 
 on:
   push:
     branches: [main]
     paths:
+      - 'site/**'
       - 'docs/**'
       - 'CHANGELOG.md'
       - 'CONTRIBUTING.md'
@@ -40,12 +41,26 @@ jobs:
           cp CONTRIBUTING.md docs/contributing.md
       - name: Build documentation book
         run: mdbook build
+      - name: Assemble the site (landing page + docs)
+        run: |
+          set -euo pipefail
+          test -f site/index.html || { echo "::error::site/index.html is missing"; exit 1; }
+          test -f book/index.html || { echo "::error::mdbook produced no book/index.html"; exit 1; }
+          rm -rf _site
+          mkdir -p _site/docs
+          cp -R site/. _site/
+          cp -R book/. _site/docs/
+          # Keep the book's own 404 page reachable under /docs/.
+          if [ -f book/404.html ]; then cp book/404.html _site/docs/404.html; fi
+          printf 'User-agent: *\nAllow: /\n' > _site/robots.txt
+          find _site -maxdepth 2 -name '*.html' | sort | head -20
+          du -sh _site
       - name: Setup Pages
         uses: actions/configure-pages@v6
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: 'book'
+          path: '_site'
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5

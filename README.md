@@ -258,6 +258,8 @@ Details: [docs/UPSTREAM_SYNC.md](docs/UPSTREAM_SYNC.md) — pipeline, checks, pe
 
 ## Documentation
 
+Website: <https://sufiyan-sabeel.github.io/MovieZen-TUI/> — documentation: <https://sufiyan-sabeel.github.io/MovieZen-TUI/docs/>.
+
 Full documentation lives in [`docs/`](docs/):
 
 | Guide | Description |
