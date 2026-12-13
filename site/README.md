@@ -12,8 +12,9 @@ GitHub Pages artifact:
 | `/` | `site/index.html` |
 | `/docs/` | the mdBook build of `docs/` |
 
-GitHub Pages must be enabled once for the repository:
-**Settings → Pages → Build and deployment → Source: GitHub Actions**.
+GitHub Pages is enabled for this repository with **Settings → Pages → Build and
+deployment → Source: GitHub Actions**, so every push that touches `site/`,
+`docs/` or the workflow redeploys the site.
 
 The site is then published at <https://sufiyan-sabeel.github.io/MovieZen-TUI/>.
 To preview locally:
