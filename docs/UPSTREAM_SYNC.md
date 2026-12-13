@@ -11,8 +11,9 @@ handling, required checks, release process, permissions, secrets and manual
 recovery.
 
 > **Safe mode is the default.** The automation opens pull requests and prepares
-> release bumps. It never merges and never publishes. Merging and publishing
-> require a human until the pipeline has been validated end to end.
+> release bumps; it never merges. A release is published only from a commit that
+> is itself a release bump, from an explicit `publish_release` dispatch, or when
+> `MOVIEZEN_PUBLISH_ENABLED` is set — never from an upstream synchronization.
 
 ## 1. Components
 
@@ -112,7 +113,7 @@ request is open at a time: later runs update it and add a comment.
 1. A synchronization (or any) pull request is merged into `main` by a human.
 2. `release-prep.yml` runs. It decides whether a release is warranted (did any commit touch `src/`, `Cargo.toml`, `Cargo.lock`, `npm/`, the installers, `Formula/` or `bucket/`?), derives the bump from conventional commits (`feat` → minor, `!`/`BREAKING CHANGE` → major, otherwise patch), bumps every manifest with `bump-version.js`, validates the metadata and opens `automation/release` as a pull request.
 3. A human merges the version-bump pull request.
-4. `release.yml` builds the six platform artifacts, generates `SHA256SUMS`, attests provenance and publishes the GitHub release — **only** when `publish_release` is dispatched, or when the repository variable `MOVIEZEN_PUBLISH_ENABLED` is `true`.
+4. `release.yml` builds the six platform artifacts, generates `SHA256SUMS`, attests provenance and publishes the GitHub release. Publishing happens when any of these is true: `publish_release` is dispatched, the repository variable `MOVIEZEN_PUBLISH_ENABLED` is `true`, or the pushed commit is itself a release bump (`chore(release): vX.Y.Z`).
 5. The npm job publishes `moviezen-tui` with the same gate, skips a version that already exists on the registry, and verifies the published package afterwards.
 6. `manifests.yml` mirrors the release into the Homebrew formula and the Scoop manifest.
 
@@ -128,7 +129,7 @@ tag, and the npm job skips a version that `npm view` already resolves.
 | Environment `release` | Required reviewers: you | second lock on publishing |
 | Secret `NPM_TOKEN` | npm automation token | npm publishing |
 | Secret `CARGO_REGISTRY_TOKEN` | optional | only if you also publish to crates.io |
-| Variable `MOVIEZEN_PUBLISH_ENABLED` | unset in safe mode, `true` to enable automatic publishing | one switch from safe mode to full automation |
+| Variable `MOVIEZEN_PUBLISH_ENABLED` | unset in safe mode, `true` to publish every version bump | without it, only `chore(release): vX.Y.Z` bumps and explicit dispatches publish |
 | Label `upstream-sync`, `release` | created once | pull request and issue labels (the workflows fall back gracefully when absent) |
 
 Tokens are only ever read from `secrets` and are never printed; the npm job uses

@@ -247,7 +247,7 @@ MovieZen-TUI is a fork of [MovieBox-Tui](https://github.com/mesamirh/MovieBox-Tu
 - Only demonstrably mechanical conflicts (`CHANGELOG.md`, `Cargo.lock`) are resolved automatically. Anything else stops the sync and opens an issue with a recovery recipe.
 - A branding guard plus 34 package-metadata assertions and the full test suite decide whether the pull request is ready or a draft.
 - After a merge, `release-prep.yml` derives the semantic version bump and opens a version-bump pull request.
-- **Safe mode:** nothing merges itself and nothing publishes. Merging is a human decision; publishing needs an explicit dispatch, or the `MOVIEZEN_PUBLISH_ENABLED` repository variable once the pipeline is validated.
+- **Safe mode:** the automation never merges itself. Publishing happens only from a release-bump commit (`chore(release): vX.Y.Z`), an explicit `publish_release` dispatch, or the `MOVIEZEN_PUBLISH_ENABLED` repository variable.
 - Custom files and modifications are listed in [docs/custom-changes.md](docs/custom-changes.md); the audit and validation evidence is in [docs/UPSTREAM_AUDIT.md](docs/UPSTREAM_AUDIT.md).
 
 Details: [docs/UPSTREAM_SYNC.md](docs/UPSTREAM_SYNC.md) — pipeline, checks, permissions and recovery.

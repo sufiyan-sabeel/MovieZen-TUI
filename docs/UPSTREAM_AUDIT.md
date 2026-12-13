@@ -110,4 +110,4 @@ approval — all of which need the repository to exist and the first run to happ
 3. Breaking-change detection is heuristic.
 4. Upstream releases are not mirrored; MovieZen versioning stays independent by design.
 5. `cargo audit` and `cargo test` need network access on the runner.
-6. Publishing stays manual (safe mode) until `MOVIEZEN_PUBLISH_ENABLED` is set.
+6. Publishing is triggered by a release-bump commit, an explicit dispatch, or `MOVIEZEN_PUBLISH_ENABLED`; a plain synchronization pull request never publishes.
