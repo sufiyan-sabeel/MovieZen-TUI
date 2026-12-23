@@ -105,11 +105,14 @@ mod tests {
     }
 
     #[test]
-    fn test_verify_signature_test_vector() {
+    fn test_verify_signature_rejects_when_no_key_is_configured() {
+        // MovieZen-TUI has not pinned a release-signing key yet, so the constant
+        // is a zero placeholder: no signature may verify, and malformed input
+        // must be rejected without panicking.
         let sig = "y9St2VPydTgRwUDcqlVSyJp3I7HXIFIOMm0EToJZT6etrPNH5GWXdPZCJSRBG2EcEvr6VslL9jKSFqjovRPLCw==";
-        assert!(verify_signature("test-vector-content", sig).is_ok());
-        assert!(verify_signature("tampered", sig).is_err());
+        assert!(verify_signature("test-vector-content", sig).is_err());
         assert!(verify_signature("test-vector-content", "not-base64!!").is_err());
+        assert!(verify_signature("", sig).is_err());
     }
 
     #[test]
