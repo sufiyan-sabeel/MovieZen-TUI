@@ -1,5 +1,5 @@
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "MovieZen-TUI: a modern, keyboard-first terminal media interface",
   "homepage": "https://github.com/sufiyan-sabeel/MovieZen-TUI",
   "license": "MIT|Apache-2.0",
@@ -8,12 +8,12 @@
   },
   "architecture": {
     "64bit": {
-      "url": "https://github.com/sufiyan-sabeel/MovieZen-TUI/releases/download/v0.3.0/MovieZen_Windows_x64.zip",
-      "hash": "6721f6c0c7f28cd09190e250ce7620586f6898dceb48da0f9af6247bc215b164"
+      "url": "https://github.com/sufiyan-sabeel/MovieZen-TUI/releases/download/v0.4.0/MovieZen_Windows_x64.zip",
+      "hash": ""
     },
     "arm64": {
-      "url": "https://github.com/sufiyan-sabeel/MovieZen-TUI/releases/download/v0.3.0/MovieZen_Windows_arm64.zip",
-      "hash": "1f75116e26970e0052ff5254b8a1292a1fa0477ef47f96b7bfd3df7241e7fa84"
+      "url": "https://github.com/sufiyan-sabeel/MovieZen-TUI/releases/download/v0.4.0/MovieZen_Windows_arm64.zip",
+      "hash": ""
     }
   },
   "bin": [
