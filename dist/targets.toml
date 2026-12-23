@@ -70,3 +70,11 @@ rust_target = "aarch64-linux-android"
 archive = "MovieZen_Android_arm64.tar.gz"
 format = "tar.gz"
 channels = ["installer-sh", "release"]
+
+[[targets]]
+os = "android"
+arch = "armv7"
+rust_target = "armv7-linux-androideabi"
+archive = "MovieZen_Android_armv7.tar.gz"
+format = "tar.gz"
+channels = ["installer-sh", "release"]

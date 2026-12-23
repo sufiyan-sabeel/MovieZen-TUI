@@ -421,6 +421,7 @@ jobs:
             "MovieZen_Linux_arm64.tar.gz"
             "MovieZen_Linux_armv7.tar.gz"
             "MovieZen_Android_arm64.tar.gz"
+            "MovieZen_Android_armv7.tar.gz"
             "MovieZen_macOS_Universal.tar.gz"
             "MovieZen_macOS_arm64.tar.gz"
             "MovieZen_macOS_x64.tar.gz"
@@ -490,7 +491,6 @@ jobs:
             artifacts/**/MovieZen_*.tar.gz
             artifacts/**/MovieZen_*.zip
             SHA256SUMS
-            SHA256SUMS.sig
             sbom.cdx.json
             install.sh
             install.ps1
