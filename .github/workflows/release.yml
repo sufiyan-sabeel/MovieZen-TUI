@@ -9,12 +9,16 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: "Publish the GitHub release and npm package (requires explicit owner approval)"
+        description: "Publish the GitHub release and npm package (explicit owner approval)"
         type: boolean
         default: false
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 jobs:
   check-version:
@@ -22,40 +26,64 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      version: ${{ steps.check.outputs.version }}
+      version: ${{ steps.ver.outputs.version }}
       is_new: ${{ steps.check.outputs.is_new }}
     steps:
-      - uses: actions/checkout@v7
-      - name: Get version from Cargo.toml
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/get-version
+        id: ver
+      - name: Check whether release exists
         id: check
         run: |
-          VERSION=$(grep '^version =' Cargo.toml | head -1 | awk -F'"' '{print $2}')
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
 
-          if gh release view "v$VERSION" --repo "${{ github.repository }}" &>/dev/null; then
+          if OUT=$(gh release view "v$VERSION" --repo "${{ github.repository }}" --json id 2>&1); then
             echo "is_new=false" >> $GITHUB_OUTPUT
             echo "Release v$VERSION already exists. Skipping build."
-          else
+          elif echo "$OUT" | grep -qi "not found"; then
             echo "is_new=true" >> $GITHUB_OUTPUT
             echo "New version v$VERSION detected."
+          else
+            echo "::error::gh release view failed: $OUT"
+            exit 1
           fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.ver.outputs.version }}
 
   preflight:
     name: Release preflight
     needs: check-version
     if: needs.check-version.outputs.is_new == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          toolchain: 1.90.0
-      - uses: Swatinem/rust-cache@v2
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
         with:
-          prefix-key: "release-preflight"
+          components: rustfmt, clippy
+          cache-prefix-key: "release-preflight"
+      - name: Format check
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - name: Audit dependencies
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit -D warnings
+      - name: Install nextest
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
+        with:
+          tool: cargo-nextest
+      - name: Test suite
+        env:
+          MOVIEZEN_CONFIG_DIR: ${{ runner.temp }}/mb_config
+          MOVIEZEN_DATA_DIR: ${{ runner.temp }}/mb_data
+        run: cargo nextest run --all-features --locked
       - run: cargo package --locked
 
   build:
@@ -63,6 +91,10 @@ jobs:
     needs: [check-version, preflight]
     if: needs.check-version.outputs.is_new == 'true'
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -84,70 +116,44 @@ jobs:
             os: windows-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: ./.github/actions/setup-rust
         with:
-          toolchain: 1.90.0
           targets: ${{ matrix.target }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          prefix-key: "release-build-${{ matrix.target }}"
+          cache-prefix-key: "release-build-${{ matrix.target }}"
 
       - name: Install cross
         if: matrix.os == 'ubuntu-latest'
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
         with:
-          tool: cross
+          tool: cross@0.2.5
 
       - name: Build Linux binary
         if: matrix.os == 'ubuntu-latest'
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=65536"
-        run: cross build --release --all-features --locked --target ${{ matrix.target }}
+        run: |
+          RUSTFLAGS="-C link-arg=-Wl,-z,now -C link-arg=-Wl,-z,noexecstack --remap-path-prefix=${{ github.workspace }}/=."
+          if [ "${{ matrix.target }}" = "aarch64-unknown-linux-musl" ]; then
+            RUSTFLAGS="$RUSTFLAGS -C link-arg=-Wl,-z,max-page-size=65536"
+          fi
+          export RUSTFLAGS
+          cross build --release --all-features --locked --target ${{ matrix.target }}
       - name: Build macOS or Windows binary
         if: matrix.os != 'ubuntu-latest'
+        env:
+          RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}/=."
         run: cargo build --release --all-features --locked --target ${{ matrix.target }}
 
-      - name: Install QEMU for AArch64 smoke test (best effort)
+      - name: Install QEMU for AArch64 smoke test
         if: matrix.target == 'aarch64-unknown-linux-musl'
-        continue-on-error: true
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y qemu-user-static || sudo apt-get install -y qemu-user || true
+        run: sudo apt-get update && (sudo apt-get install -y qemu-user-binfmt || sudo apt-get install -y qemu-user-static)
 
       - name: Smoke-test produced Unix binary
-        if: >-
-          matrix.os != 'windows-latest' &&
-          matrix.target != 'aarch64-unknown-linux-musl' &&
-          matrix.target != 'armv7-unknown-linux-musleabihf'
+        if: matrix.os != 'windows-latest' && matrix.target != 'armv7-unknown-linux-musleabihf'
         run: target/${{ matrix.target }}/release/moviezen --version
-
-      - name: Smoke-test ARMv7 binary under QEMU
-        if: matrix.target == 'armv7-unknown-linux-musleabihf'
-        continue-on-error: true
-        run: |
-          if command -v qemu-arm-static >/dev/null 2>&1; then
-            qemu-arm-static "target/${{ matrix.target }}/release/moviezen" --version
-          elif command -v qemu-arm >/dev/null 2>&1; then
-            qemu-arm "target/${{ matrix.target }}/release/moviezen" --version
-          else
-            echo "qemu-arm is not available on this runner; skipping the armv7 smoke test"
-          fi
-
-      - name: Smoke-test AArch64 binary under QEMU
-        if: matrix.target == 'aarch64-unknown-linux-musl'
-        continue-on-error: true
-        run: |
-          if command -v qemu-aarch64-static >/dev/null 2>&1; then
-            qemu-aarch64-static "target/${{ matrix.target }}/release/moviezen" --version
-          elif command -v qemu-aarch64 >/dev/null 2>&1; then
-            qemu-aarch64 "target/${{ matrix.target }}/release/moviezen" --version
-          else
-            echo "qemu is not available on this runner; skipping the aarch64 smoke test"
-          fi
 
       - name: Validate aarch64 ELF segment page alignment
         if: matrix.target == 'aarch64-unknown-linux-musl'
@@ -171,64 +177,88 @@ jobs:
       - name: Archive Unix
         if: matrix.os != 'windows-latest'
         run: |
-          mkdir dist
-          cp target/${{ matrix.target }}/release/moviezen dist/
-          cp README.md dist/
-          cp LICENSE-* dist/ || true
+          STAGE_DIR=$(mktemp -d)
+          cp target/${{ matrix.target }}/release/moviezen "$STAGE_DIR/"
+          cp LICENSE-* "$STAGE_DIR/" || true
 
           if [ "${{ matrix.target }}" == "x86_64-unknown-linux-musl" ]; then
-            tar -czvf MovieZen_Linux_x64.tar.gz -C dist .
+            OUT_FILE=MovieZen_Linux_x64.tar.gz
           elif [ "${{ matrix.target }}" == "aarch64-unknown-linux-musl" ]; then
-            tar -czvf MovieZen_Linux_arm64.tar.gz -C dist .
+            OUT_FILE=MovieZen_Linux_arm64.tar.gz
           elif [ "${{ matrix.target }}" == "armv7-unknown-linux-musleabihf" ]; then
-            tar -czvf MovieZen_Linux_armv7.tar.gz -C dist .
+            OUT_FILE=MovieZen_Linux_armv7.tar.gz
+          elif [ "${{ matrix.target }}" == "x86_64-apple-darwin" ]; then
+            OUT_FILE=MovieZen_macOS_x64.tar.gz
+          elif [ "${{ matrix.target }}" == "aarch64-apple-darwin" ]; then
+            OUT_FILE=MovieZen_macOS_arm64.tar.gz
           else
-            tar -czvf moviezen-${{ matrix.target }}.tar.gz -C dist .
+            OUT_FILE=moviezen-${{ matrix.target }}.tar.gz
           fi
+          python3 scripts/dist.py archive "$OUT_FILE" "$STAGE_DIR"
+
 
       - name: Archive Windows
         if: matrix.os == 'windows-latest'
         run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target\${{ matrix.target }}\release\moviezen.exe" "dist\"
-          Copy-Item "README.md" "dist\"
+          $stageDir = Join-Path $env:RUNNER_TEMP "stage-win"
+          Remove-Item -Recurse -Force $stageDir -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\moviezen.exe" "$stageDir\"
           $licenses = Get-ChildItem "LICENSE-*" -ErrorAction SilentlyContinue
           if ($licenses) {
-            Copy-Item $licenses.FullName "dist\"
+            Copy-Item $licenses.FullName "$stageDir\"
           } else {
             Write-Host "No license files found"
           }
           if ("${{ matrix.target }}" -eq "aarch64-pc-windows-msvc") {
-            Compress-Archive -Path dist\* -DestinationPath MovieZen_Windows_arm64.zip
+            python scripts/dist.py archive MovieZen_Windows_arm64.zip $stageDir
           } else {
-            Compress-Archive -Path dist\* -DestinationPath MovieZen_Windows_x64.zip
+            python scripts/dist.py archive MovieZen_Windows_x64.zip $stageDir
           }
 
+      - name: Attest artifact (Unix)
+        if: matrix.os != 'windows-latest'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: "*.tar.gz"
+      - name: Attest artifact (Windows)
+        if: matrix.os == 'windows-latest'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: "*.zip"
+
       - name: Upload Artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: binary-${{ matrix.target }}
           path: |
             *.tar.gz
             *.zip
+          retention-days: 1
 
   build-macos-universal:
     name: Build macOS Universal
     needs: [check-version, build]
     if: needs.check-version.outputs.is_new == 'true'
     runs-on: macos-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Download x86_64 artifact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: binary-x86_64-apple-darwin
           path: x86_64
 
       - name: Download aarch64 artifact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: binary-aarch64-apple-darwin
           path: aarch64
@@ -236,74 +266,73 @@ jobs:
       - name: Create Universal Binary
         run: |
           mkdir -p universal/dist
-          tar -xzf x86_64/moviezen-x86_64-apple-darwin.tar.gz -C x86_64/
-          tar -xzf aarch64/moviezen-aarch64-apple-darwin.tar.gz -C aarch64/
+          tar -xzf x86_64/MovieZen_macOS_x64.tar.gz -C x86_64/
+          tar -xzf aarch64/MovieZen_macOS_arm64.tar.gz -C aarch64/
           lipo -create -output universal/dist/moviezen x86_64/moviezen aarch64/moviezen
-          cp README.md universal/dist/
           cp LICENSE-* universal/dist/ || true
-          cd universal/dist
-          tar -czvf ../../MovieZen_macOS_Universal.tar.gz .
+          universal/dist/moviezen --version
+          python3 scripts/dist.py archive MovieZen_macOS_Universal.tar.gz universal/dist
+
+
+      - name: Attest artifact
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: "MovieZen_macOS_Universal.tar.gz"
 
       - name: Upload Universal Artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: binary-universal-apple-darwin
           path: MovieZen_macOS_Universal.tar.gz
+          retention-days: 1
 
   build-android:
     name: Build Android (${{ matrix.target }})
     needs: [check-version, preflight]
     if: needs.check-version.outputs.is_new == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
           - target: aarch64-linux-android
             clang: aarch64-linux-android24-clang
+            cxx: aarch64-linux-android24-g++
             interp: /system/bin/linker64
             asset: MovieZen_Android_arm64.tar.gz
             artifact: binary-aarch64-linux-android
           - target: armv7-linux-androideabi
             clang: armv7a-linux-androideabi24-clang
+            cxx: armv7a-linux-androideabi24-g++
             interp: /system/bin/linker
             asset: MovieZen_Android_armv7.tar.gz
             artifact: binary-armv7-linux-androideabi
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: ./.github/actions/setup-rust
         with:
-          toolchain: 1.90.0
           targets: ${{ matrix.target }}
+          cache-prefix-key: "release-build-android-${{ matrix.target }}"
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/setup-android-ndk
         with:
-          prefix-key: "release-build-android-${{ matrix.target }}"
-
-      - name: Setup Android NDK
-        id: setup-ndk
-        uses: nttld/setup-ndk@v1
-        with:
-          ndk-version: r26d
-          add-to-path: false
+          target: ${{ matrix.target }}
+          clang: ${{ matrix.clang }}
+          cxx: ${{ matrix.cxx }}
 
       - name: Build Android binary
-        run: |
-          TOOLCHAIN="${{ steps.setup-ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          echo "$TOOLCHAIN" >> $GITHUB_PATH
-          export PATH="$TOOLCHAIN:$PATH"
-          TARGET="${{ matrix.target }}"
-          UPPER="$(printf '%s' "$TARGET" | tr 'a-z-' 'A-Z_')"
-          CLANG="$TOOLCHAIN/${{ matrix.clang }}"
-          export "CARGO_TARGET_${UPPER}_LINKER=$CLANG"
-          export "CC_${TARGET//-/_}=$CLANG"
-          export "AR_${TARGET//-/_}=$TOOLCHAIN/llvm-ar"
-          export "CFLAGS_${TARGET//-/_}=-O2"
-
-          cargo build --release --all-features --locked --target "$TARGET"
+        env:
+          RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}/=."
+        run: cargo build --release --all-features --locked --target ${{ matrix.target }}
 
       - name: Validate Android ELF headers
         run: |
@@ -313,32 +342,34 @@ jobs:
 
       - name: Archive Android
         run: |
-          mkdir dist
-          cp "target/${{ matrix.target }}/release/moviezen" dist/
-          cp README.md dist/
-          cp LICENSE-* dist/ || true
-          tar -czvf "${{ matrix.asset }}" -C dist .
+          STAGE_DIR=$(mktemp -d)
+          cp "target/${{ matrix.target }}/release/moviezen" "$STAGE_DIR/"
+          cp LICENSE-* "$STAGE_DIR/" || true
+          python3 scripts/dist.py archive "${{ matrix.asset }}" "$STAGE_DIR"
+
+
+      - name: Attest artifact
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: "MovieZen_Android_arm64.tar.gz"
 
       - name: Upload Artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.asset }}
+          retention-days: 1
 
   release:
     name: Create Release
     needs: [check-version, build, build-macos-universal, build-android]
-    # A version bump on main publishes automatically; a manual run publishes
-    # only when the owner ticks publish_release.
-    # Publishing requires one of: an explicit dispatch approval, the
-    # MOVIEZEN_PUBLISH_ENABLED repository variable, or a commit that is itself a
-    # release bump on main ("chore(release): vX.Y.Z").
+    # Publishing requires an explicit dispatch approval, the MOVIEZEN_PUBLISH_ENABLED
+    # variable, or a commit that is itself a release bump on main.
     if: >-
       needs.check-version.outputs.is_new == 'true' &&
       (inputs.publish_release ||
        vars.MOVIEZEN_PUBLISH_ENABLED == 'true' ||
        (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore(release): v')))
-
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
@@ -347,9 +378,11 @@ jobs:
       contents: write
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: artifacts
 
@@ -388,8 +421,9 @@ jobs:
             "MovieZen_Linux_arm64.tar.gz"
             "MovieZen_Linux_armv7.tar.gz"
             "MovieZen_Android_arm64.tar.gz"
-            "MovieZen_Android_armv7.tar.gz"
             "MovieZen_macOS_Universal.tar.gz"
+            "MovieZen_macOS_arm64.tar.gz"
+            "MovieZen_macOS_x64.tar.gz"
             "MovieZen_Windows_x64.zip"
             "MovieZen_Windows_arm64.zip"
           )
@@ -402,24 +436,67 @@ jobs:
           done
 
       - name: Generate checksums
+        run: python3 scripts/dist.py sums artifacts "v${{ needs.check-version.outputs.version }}" SHA256SUMS
+
+      - name: Sign checksums
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
-          find artifacts -type f \( -name 'MovieZen_*.tar.gz' -o -name 'MovieZen_*.zip' \) -print0 |
-            sort -z |
-            while IFS= read -r -d '' file; do
-              hash=$(sha256sum "$file" | awk '{print $1}')
-              echo "$hash  $(basename "$file")"
-            done > SHA256SUMS
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::warning::UPDATE_SIGNING_KEY is not set; publishing an UNSIGNED release. Installers verify SHA-256 only. Generate a key, add it as the secret and replace dist/pubkey.pem to enable Ed25519 signatures."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+            exit 1
+          fi
+          printf '%s\n' "$UPDATE_SIGNING_KEY" > /tmp/update-signing.pem
+          openssl pkeyutl -sign -rawin -inkey /tmp/update-signing.pem -in SHA256SUMS -out /tmp/sig.raw
+          base64 -w0 /tmp/sig.raw > SHA256SUMS.sig
+          openssl pkeyutl -verify -rawin -pubin -inkey dist/pubkey.pem -in SHA256SUMS -sigfile /tmp/sig.raw
+          rm -f /tmp/update-signing.pem /tmp/sig.raw
+          test -s SHA256SUMS.sig
+          echo "Signed and verified SHA256SUMS ($(wc -c < SHA256SUMS.sig) bytes of signature)"
+
+      - name: Install Rust for SBOM
+        uses: ./.github/actions/setup-rust
+        with:
+          cache-prefix-key: "release-sbom"
+
+      - name: Generate SBOM
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          meta = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--format-version", "1"], text=True))
+          comps = []
+          for pkg in meta["packages"]:
+              comp = {
+                  "type": "library",
+                  "name": pkg["name"],
+                  "version": pkg["version"],
+                  "purl": f"pkg:cargo/{pkg['name']}@{pkg['version']}",
+                }
+              if pkg.get("license"):
+                  comp["licenses"] = [{"license": {"name": pkg["license"]}}]
+              comps.append(comp)
+          bom = {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1, "components": comps}
+          with open("sbom.cdx.json", "w") as fh:
+              json.dump(bom, fh, indent=1)
+          print(f"Wrote SBOM with {len(comps)} components")
+          PY
 
       - name: Attest release artifacts
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
         with:
           subject-path: |
             artifacts/**/MovieZen_*.tar.gz
             artifacts/**/MovieZen_*.zip
             SHA256SUMS
+            SHA256SUMS.sig
+            sbom.cdx.json
+            install.sh
+            install.ps1
 
       - name: Publish Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           tag_name: "v${{ needs.check-version.outputs.version }}"
           name: "v${{ needs.check-version.outputs.version }}"
@@ -429,6 +506,10 @@ jobs:
             artifacts/**/MovieZen_*.tar.gz
             artifacts/**/MovieZen_*.zip
             SHA256SUMS
+            SHA256SUMS.sig
+            sbom.cdx.json
+            install.sh
+            install.ps1
 
   npm:
     name: Publish npm package

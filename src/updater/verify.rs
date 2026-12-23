@@ -1,12 +1,30 @@
+use base64::Engine;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::Path;
+
+// Placeholder until MovieZen-TUI publishes its own release-signing key.
+// Generate a key pair, add the private half as the UPDATE_SIGNING_KEY secret and
+// replace this constant plus dist/pubkey.pem with the public half.
+pub const UPDATE_SIGNING_PUBKEY: [u8; 32] = [
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+];
+
+pub fn verify_signature(content: &str, signature_b64: &str) -> Result<(), String> {
+    let signature = base64::engine::general_purpose::STANDARD
+        .decode(signature_b64.trim())
+        .map_err(|_| "update signature is not valid base64".to_string())?;
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, &UPDATE_SIGNING_PUBKEY)
+        .verify(content.as_bytes(), &signature)
+        .map_err(|_| "update signature verification failed".to_string())
+}
 
 pub fn compute_sha256(path: &Path) -> Result<String, String> {
     let mut file =
         std::fs::File::open(path).map_err(|e| format!("failed to open file for hashing: {e}"))?;
     let mut hasher = Sha256::new();
-    let mut buffer = [0u8; 8192];
+    let mut buffer = [0u8; 65536];
     loop {
         let bytes_read = file
             .read(&mut buffer)
@@ -84,6 +102,14 @@ mod tests {
             hash,
             "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447"
         );
+    }
+
+    #[test]
+    fn test_verify_signature_test_vector() {
+        let sig = "y9St2VPydTgRwUDcqlVSyJp3I7HXIFIOMm0EToJZT6etrPNH5GWXdPZCJSRBG2EcEvr6VslL9jKSFqjovRPLCw==";
+        assert!(verify_signature("test-vector-content", sig).is_ok());
+        assert!(verify_signature("tampered", sig).is_err());
+        assert!(verify_signature("test-vector-content", "not-base64!!").is_err());
     }
 
     #[test]

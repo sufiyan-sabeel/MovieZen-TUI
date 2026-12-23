@@ -11,7 +11,7 @@
 #
 # Environment (all optional, defaults in brackets):
 #   UPSTREAM_REMOTE      git remote name for upstream           [upstream]
-#   UPSTREAM_URL         upstream clone URL     [https://github.com/mesamirh/MovieBox-Tui.git]
+#   UPSTREAM_URL         upstream clone URL     [https://github.com/sufiyan-sabeel/MovieZen-TUI.git]
 #   UPSTREAM_REF         branch/tag to sync     [upstream default branch]
 #   TARGET_BRANCH        branch to merge into   [main]
 #   SYNC_BRANCH          synchronization branch [automation/upstream-sync]
@@ -28,7 +28,7 @@
 set -uo pipefail
 
 UPSTREAM_REMOTE="${UPSTREAM_REMOTE:-upstream}"
-UPSTREAM_URL="${UPSTREAM_URL:-https://github.com/mesamirh/MovieBox-Tui.git}"
+UPSTREAM_URL="${UPSTREAM_URL:-https://github.com/sufiyan-sabeel/MovieZen-TUI.git}"
 UPSTREAM_REF="${UPSTREAM_REF:-}"
 TARGET_BRANCH="${TARGET_BRANCH:-main}"
 SYNC_BRANCH="${SYNC_BRANCH:-automation/upstream-sync}"
@@ -157,7 +157,7 @@ if [ "$COMMIT_COUNT" -eq 0 ] 2>/dev/null; then
     exit 0
 fi
 
-git log --no-merges --pretty=format:'- [`%h`](https://github.com/mesamirh/MovieBox-Tui/commit/%H) %s (%an)' \
+git log --no-merges --pretty=format:'- [`%h`](https://github.com/sufiyan-sabeel/MovieZen-TUI/commit/%H) %s (%an)' \
     "$RANGE" > "$OUT_DIR/commits.md" 2>/dev/null || true
 printf '\n' >> "$OUT_DIR/commits.md"
 
@@ -242,7 +242,7 @@ else
     mkdir -p "$(dirname "$BASELINE_FILE")"
     cat > "$BASELINE_FILE" <<EOF
 {
-  "upstream_repository": "mesamirh/MovieBox-Tui",
+  "upstream_repository": "sufiyan-sabeel/MovieZen-TUI",
   "upstream_branch": "$UPSTREAM_BRANCH",
   "upstream_commit": "$UPSTREAM_HEAD",
   "synchronized_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"

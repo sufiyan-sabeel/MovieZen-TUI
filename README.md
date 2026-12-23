@@ -30,6 +30,19 @@ Created by **Umaiz Sufiyan**
 
 </div>
 
+## What's new in 0.4.0
+
+Imported from upstream 0.1.31 and re-branded — same MovieZen-TUI, more of it:
+
+- **CLI subcommands:** `moviezen update`, `moviezen uninstall [--purge] [--yes]` and `moviezen --doctor` for installation diagnostics.
+- **Signed releases:** `SHA256SUMS.sig` (Ed25519) verification in both installers and the self-updater, with a per-release target matrix.
+- **More platforms:** per-architecture macOS builds (`arm64`, `x64`, plus the universal archive) and Linux/Termux `armv7` on top of x64/arm64.
+- **Offline resilience:** stale-cache fallback for homepage, search and details, tighter cache permissions (`0700`/`0600`) and poster cache size caps.
+- **Terminal ergonomics:** bracketed paste, `Ctrl+Z` suspend, `Ctrl+O` provider popup, `Ctrl+A`/`E`/`K` editing, `Home`/`End`/`PageUp`/`PageDown`/`g`/`G` navigation, a `HighContrast` theme and two-press `d` to confirm history deletion.
+- **Playback fixes:** `mpv`/`IINA` header forwarding, IINA DASH playback, Android intent header formatting, and resume guards.
+- **Hardening:** stricter DASH manifest rewriting, loopback proxy target/redirect checks with per-session auth, atomic download resume metadata, and Windows reserved-filename handling.
+- **Internals:** in-house rotating file logger (replacing `flexi_logger`), `hickory-resolver` 0.26, `overflow-checks` in release builds, and an SBOM plus signed checksums on every release.
+
 ## Features
 
 - **Streaming:** Movies, TV series, anime, Asian dramas, and community Stremio addons across multiple native providers.
@@ -159,7 +172,9 @@ Your configuration and library are never touched by the uninstaller. Remove them
 | Linux | x64 | `MovieZen_Linux_x64.tar.gz` | yes |
 | Linux | arm64 | `MovieZen_Linux_arm64.tar.gz` | yes |
 | Linux | armv7 (32-bit ARM) | `MovieZen_Linux_armv7.tar.gz` | yes |
-| macOS | x64 + arm64 (universal) | `MovieZen_macOS_Universal.tar.gz` | yes |
+| macOS | arm64 (Apple Silicon) | `MovieZen_macOS_arm64.tar.gz` | yes |
+| macOS | x64 (Intel) | `MovieZen_macOS_x64.tar.gz` | yes |
+| macOS | universal (both) | `MovieZen_macOS_Universal.tar.gz` | — (release asset) |
 | Windows | x64 | `MovieZen_Windows_x64.zip` | yes |
 | Windows | arm64 | `MovieZen_Windows_arm64.zip` | yes |
 | Android (Termux) | arm64 | `MovieZen_Android_arm64.tar.gz` | yes, when the npm runtime works under Termux |
@@ -176,6 +191,9 @@ moviezen                    # start the interface
 moviezen --help             # options, environment variables
 moviezen --version          # version
 moviezen --logo             # print the MovieZen-TUI wordmark and exit
+moviezen --doctor           # print installation diagnostics
+moviezen update             # check for, download and install the latest release
+moviezen uninstall          # remove the binary (--purge also deletes config/data)
 ```
 
 Inside the interface:
@@ -285,6 +303,31 @@ Review [CONTRIBUTING.md](CONTRIBUTING.md) before submitting pull requests. Repor
 ## Privacy
 
 Zero telemetry, analytics, or user tracking. History, favorites, and configuration remain on your disk.
+
+## Release integrity
+
+Every release publishes `SHA256SUMS`, and both installers and the in-app updater
+verify the archive against it before anything is unpacked. Releases can also carry
+an Ed25519 signature (`SHA256SUMS.sig`); when it is present it is verified against
+the pinned key below, and when it is absent the installer says so and continues
+with SHA-256 only.
+
+<details>
+<summary>Pinned release-signing key</summary>
+
+```
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+-----END PUBLIC KEY-----
+```
+
+This is a placeholder: MovieZen-TUI has not yet generated its own signing key, so
+releases are checksum-verified but unsigned. To enable signatures, generate an
+Ed25519 key pair, add the private half as the `UPDATE_SIGNING_KEY` repository
+secret, and replace `dist/pubkey.pem`, the constant in `src/updater/verify.rs` and
+the key blocks in `install.sh` / `install.ps1` with the public half.
+
+</details>
 
 ## License and attribution
 

@@ -36,7 +36,7 @@ Any other platform fails with an explicit message instead of downloading a
 binary that was never built or tested. Build from source in that case:
 
 ```bash
-cargo install moviezen-tui --locked
+cargo install moviezen-tui-tui --locked
 ```
 
 ## Where things are stored

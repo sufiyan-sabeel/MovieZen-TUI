@@ -1,7 +1,7 @@
 {
   "upstream_repository": "mesamirh/MovieBox-Tui",
   "upstream_branch": "main",
-  "upstream_commit": "b901738b56170c278b35468c32ade32b9de1890d",
-  "synchronized_at": "2026-11-24T00:00:00Z",
-  "note": "Fork point of MovieZen-TUI. The upstream sync workflow advances this file as it merges upstream commits."
+  "upstream_commit": "b2fdf9b6c8d3a68224b3b2449d032df8fa234ee8",
+  "synchronized_at": "2026-12-23T00:00:00Z",
+  "note": "Advanced by the 0.1.31 import. The upstream sync workflow advances this file as it merges upstream commits."
 }

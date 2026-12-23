@@ -69,7 +69,7 @@ make_repos() {
         git add -A
         git commit -qm "feat(branding): rebrand"
         baseline="$(git rev-parse HEAD)"
-        printf '{\n  "upstream_repository": "mesamirh/MovieBox-Tui",\n  "upstream_branch": "main",\n  "upstream_commit": "%s",\n  "synchronized_at": "2026-11-24T00:00:00Z"\n}\n' "$baseline" \
+        printf '{\n  "upstream_repository": "sufiyan-sabeel/MovieZen-TUI",\n  "upstream_branch": "main",\n  "upstream_commit": "%s",\n  "synchronized_at": "2026-11-24T00:00:00Z"\n}\n' "$baseline" \
             > .github/upstream-sync.json
         git add .github/upstream-sync.json
         git commit -qm "chore(sync): baseline"

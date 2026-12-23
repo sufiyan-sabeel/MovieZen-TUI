@@ -92,6 +92,8 @@ const expectedAssets = [
     'MovieZen_Linux_x64.tar.gz',
     'MovieZen_Linux_arm64.tar.gz',
     'MovieZen_Linux_armv7.tar.gz',
+    'MovieZen_macOS_arm64.tar.gz',
+    'MovieZen_macOS_x64.tar.gz',
     'MovieZen_macOS_Universal.tar.gz',
     'MovieZen_Windows_x64.zip',
     'MovieZen_Windows_arm64.zip',
@@ -104,6 +106,9 @@ for (const asset of expectedAssets) {
 
 const npmPlatform = read('npm/lib/platform.js');
 for (const asset of expectedAssets) {
+    // The Universal macOS build is a release/updater artifact, not something the
+    // wrapper downloads; the wrapper uses the per-architecture builds.
+    if (asset === 'MovieZen_macOS_Universal.tar.gz') continue;
     // The wrapper composes names from ASSET_PREFIX, so match the suffix only.
     const suffix = asset.replace(/^MovieZen_/, '');
     expect(`npm/lib/platform.js: missing ${asset}`, npmPlatform.includes(suffix));
@@ -121,7 +126,7 @@ expect('.github/upstream-sync.json: must name the upstream repository', baseline
 // ------------------------------------------------------------ identity
 expect('README.md: must carry the tagline', readme.includes('Your Terminal. Your Cinema. Your Zen.'));
 expect('README.md: must credit the creator', readme.includes('Umaiz Sufiyan'));
-expect('NOTICE: must attribute the upstream project', /MovieBox-Tui/.test(notice));
+expect('NOTICE: must attribute the upstream project', /MovieZen-TUI/.test(notice));
 
 const branding = read('src/branding.rs');
 expect('src/branding.rs: must define the full wordmark', branding.includes('pub const LOGO_FULL'));

@@ -16,6 +16,8 @@ pub struct Release {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetPlatform {
     MacosUniversal,
+    MacosArm64,
+    MacosX64,
     LinuxX64,
     LinuxArm64,
     LinuxArmv7,
@@ -38,13 +40,15 @@ impl TargetPlatform {
         }
 
         match os {
-            "macos" | "darwin" => Some(Self::MacosUniversal),
+            "macos" | "darwin" => match arch {
+                "aarch64" | "arm64" => Some(Self::MacosArm64),
+                "x86_64" | "x86-64" | "x64" | "amd64" => Some(Self::MacosX64),
+                _ => Some(Self::MacosUniversal),
+            },
             "linux" => match arch {
                 "x86_64" | "x86-64" | "x64" | "amd64" => Some(Self::LinuxX64),
                 "aarch64" | "arm64" => Some(Self::LinuxArm64),
-                // 32-bit ARM userland (`uname -m` armv7l, or armv8l on a 64-bit
-                // SoC running a 32-bit OS). armv6 devices cannot run these.
-                "arm" | "armv7" | "armv7l" => Some(Self::LinuxArmv7),
+                "arm" | "armv7" | "armv7l" | "armv6l" | "armhf" => Some(Self::LinuxArmv7),
                 _ => None,
             },
             "windows" => match arch {
@@ -59,6 +63,8 @@ impl TargetPlatform {
     pub fn expected_asset_name(self) -> &'static str {
         match self {
             Self::MacosUniversal => "MovieZen_macOS_Universal.tar.gz",
+            Self::MacosArm64 => "MovieZen_macOS_arm64.tar.gz",
+            Self::MacosX64 => "MovieZen_macOS_x64.tar.gz",
             Self::LinuxX64 => "MovieZen_Linux_x64.tar.gz",
             Self::LinuxArm64 => "MovieZen_Linux_arm64.tar.gz",
             Self::LinuxArmv7 => "MovieZen_Linux_armv7.tar.gz",
@@ -82,11 +88,38 @@ impl Release {
         if let Some(asset) = self.assets.iter().find(|a| a.name == expected) {
             return Some(asset.clone());
         }
+        if matches!(
+            platform,
+            TargetPlatform::MacosArm64 | TargetPlatform::MacosX64
+        ) && let Some(asset) = self
+            .assets
+            .iter()
+            .find(|a| a.name == TargetPlatform::MacosUniversal.expected_asset_name())
+        {
+            return Some(asset.clone());
+        }
         if self.assets.is_empty() && !self.tag_name.is_empty() {
             return Some(ReleaseAsset {
                 name: expected.to_string(),
                 download_url: format!(
                     "https://github.com/sufiyan-sabeel/MovieZen-TUI/releases/download/{}/{expected}",
+                    self.tag_name
+                ),
+                size: None,
+            });
+        }
+        None
+    }
+
+    pub fn find_signature_asset(&self) -> Option<ReleaseAsset> {
+        if let Some(asset) = self.assets.iter().find(|a| a.name == "SHA256SUMS.sig") {
+            return Some(asset.clone());
+        }
+        if self.assets.is_empty() && !self.tag_name.is_empty() {
+            return Some(ReleaseAsset {
+                name: "SHA256SUMS.sig".to_string(),
+                download_url: format!(
+                    "https://github.com/sufiyan-sabeel/MovieZen-TUI/releases/download/{}/SHA256SUMS.sig",
                     self.tag_name
                 ),
                 size: None,
@@ -110,12 +143,6 @@ impl Release {
             });
         }
         None
-    }
-
-    pub fn is_compatible_with_current_platform(&self) -> bool {
-        TargetPlatform::current()
-            .and_then(|p| self.find_compatible_asset(p))
-            .is_some()
     }
 }
 

@@ -44,9 +44,9 @@ check('maps linux/arm64 to the Linux arm64 asset', () => {
   assert.strictEqual(resolveTarget('linux', 'arm64').asset, 'MovieZen_Linux_arm64.tar.gz');
 });
 
-check('maps darwin x64 and arm64 to the universal asset', () => {
-  assert.strictEqual(resolveTarget('darwin', 'x64').asset, 'MovieZen_macOS_Universal.tar.gz');
-  assert.strictEqual(resolveTarget('darwin', 'arm64').asset, 'MovieZen_macOS_Universal.tar.gz');
+check('maps darwin to the per-architecture assets', () => {
+  assert.strictEqual(resolveTarget('darwin', 'x64').asset, 'MovieZen_macOS_x64.tar.gz');
+  assert.strictEqual(resolveTarget('darwin', 'arm64').asset, 'MovieZen_macOS_arm64.tar.gz');
 });
 
 check('maps win32 architectures to zip assets', () => {

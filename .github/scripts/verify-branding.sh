@@ -36,8 +36,6 @@ SCAN_PATHS=(
     .github/workflows/manifests.yml
     .github/workflows/publish.yml
     .github/workflows/pages.yml
-    .github/workflows/stale.yml
-    .github/workflows/incomplete-issue.yml
     .github/dependabot.yml
     .github/release.yml
     .github/ISSUE_TEMPLATE

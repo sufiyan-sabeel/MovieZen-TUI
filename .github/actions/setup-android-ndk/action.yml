@@ -1,0 +1,51 @@
+name: Setup Android NDK
+description: Install the Android NDK and export clang/linker env vars for an Android Rust target.
+
+inputs:
+  target:
+    description: Rust Android target (aarch64-linux-android or armv7-linux-androideabi)
+    required: false
+    default: aarch64-linux-android
+  clang:
+    description: NDK clang driver for that target
+    required: false
+    default: aarch64-linux-android24-clang
+  cxx:
+    description: NDK clang++ driver for that target
+    required: false
+    default: aarch64-linux-android24-g++
+
+outputs:
+  ndk-path:
+    description: Path to the installed NDK
+    value: ${{ steps.setup-ndk.outputs.ndk-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Android NDK
+      id: setup-ndk
+      uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1
+      with:
+        ndk-version: r26d
+        add-to-path: false
+    - name: Export NDK environment
+      shell: bash
+      env:
+        NDK_PATH: ${{ steps.setup-ndk.outputs.ndk-path }}
+        TARGET: ${{ inputs.target }}
+        CLANG: ${{ inputs.clang }}
+        CXX: ${{ inputs.cxx }}
+      run: |
+        TOOLCHAIN="$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin"
+        UPPER="$(printf '%s' "$TARGET" | tr 'a-z-' 'A-Z_')"
+        LOWER="${TARGET//-/_}"
+        {
+          echo "TOOLCHAIN=$TOOLCHAIN"
+          echo "CARGO_TARGET_${UPPER}_LINKER=$TOOLCHAIN/$CLANG"
+          echo "CC_${LOWER}=$TOOLCHAIN/$CLANG"
+          echo "CXX_${LOWER}=$TOOLCHAIN/$CXX"
+          echo "AR_${LOWER}=$TOOLCHAIN/llvm-ar"
+          echo "CARGO_TARGET_${UPPER}_AR=$TOOLCHAIN/llvm-ar"
+        } >> "$GITHUB_ENV"
+        echo "$TOOLCHAIN" >> "$GITHUB_PATH"
