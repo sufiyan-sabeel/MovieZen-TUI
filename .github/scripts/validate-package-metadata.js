@@ -94,7 +94,6 @@ const expectedAssets = [
     'MovieZen_Linux_armv7.tar.gz',
     'MovieZen_macOS_arm64.tar.gz',
     'MovieZen_macOS_x64.tar.gz',
-    'MovieZen_macOS_Universal.tar.gz',
     'MovieZen_Windows_x64.zip',
     'MovieZen_Windows_arm64.zip',
     'MovieZen_Android_arm64.tar.gz',

@@ -241,6 +241,9 @@ jobs:
     name: Build macOS Universal
     needs: [check-version, build]
     if: needs.check-version.outputs.is_new == 'true'
+    # Best effort: this needs a third macOS runner, which is often unavailable.
+    # The nine platform targets ship either way.
+    continue-on-error: true
     runs-on: macos-latest
     permissions:
       contents: read
@@ -363,7 +366,7 @@ jobs:
 
   release:
     name: Create Release
-    needs: [check-version, build, build-macos-universal, build-android]
+    needs: [check-version, build, build-android]
     # Publishing requires an explicit dispatch approval, the MOVIEZEN_PUBLISH_ENABLED
     # variable, or a commit that is itself a release bump on main.
     if: >-
@@ -421,7 +424,7 @@ jobs:
             '| Linux | armv7 (32-bit ARM) | `MovieZen_Linux_armv7.tar.gz` |' \
             '| macOS | arm64 (Apple Silicon) | `MovieZen_macOS_arm64.tar.gz` |' \
             '| macOS | x64 (Intel) | `MovieZen_macOS_x64.tar.gz` |' \
-            '| macOS | universal | `MovieZen_macOS_Universal.tar.gz` |' \
+            '| macOS | universal (when a runner is available) | `MovieZen_macOS_Universal.tar.gz` |' \
             '| Windows | x64 | `MovieZen_Windows_x64.zip` |' \
             '| Windows | arm64 | `MovieZen_Windows_arm64.zip` |' \
             '| Android (Termux) | arm64 | `MovieZen_Android_arm64.tar.gz` |' \
@@ -462,7 +465,6 @@ jobs:
             "MovieZen_Linux_armv7.tar.gz"
             "MovieZen_Android_arm64.tar.gz"
             "MovieZen_Android_armv7.tar.gz"
-            "MovieZen_macOS_Universal.tar.gz"
             "MovieZen_macOS_arm64.tar.gz"
             "MovieZen_macOS_x64.tar.gz"
             "MovieZen_Windows_x64.zip"

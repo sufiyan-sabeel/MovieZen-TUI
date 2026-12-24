@@ -174,7 +174,7 @@ Your configuration and library are never touched by the uninstaller. Remove them
 | Linux | armv7 (32-bit ARM) | `MovieZen_Linux_armv7.tar.gz` | yes |
 | macOS | arm64 (Apple Silicon) | `MovieZen_macOS_arm64.tar.gz` | yes |
 | macOS | x64 (Intel) | `MovieZen_macOS_x64.tar.gz` | yes |
-| macOS | universal (both) | `MovieZen_macOS_Universal.tar.gz` | — (release asset) |
+| macOS | universal (both) | `MovieZen_macOS_Universal.tar.gz` | — (built when a macOS runner is available) |
 | Windows | x64 | `MovieZen_Windows_x64.zip` | yes |
 | Windows | arm64 | `MovieZen_Windows_arm64.zip` | yes |
 | Android (Termux) | arm64 | `MovieZen_Android_arm64.tar.gz` | yes, when the npm runtime works under Termux |

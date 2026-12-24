@@ -1,4 +1,4 @@
-# The version here is the single source of truth: .github/scripts/bump-version.js
+# Release version. Single source of truth: .github/scripts/bump-version.js
 # mirrors it into Cargo.lock, npm/package.json, the Homebrew formula and the
 # Scoop manifest, and the Release workflow publishes exactly this value.
 [package]
