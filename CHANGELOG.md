@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1] - 2026-12-24
+
+### Fixed
+- Android/Termux startup panic `ndk-context-0.1.1/src/lib.rs:72:30: android context was not initialized`. `hickory-resolver`'s `system-config` feature reads DNS through JNI on Android and needs an Android application context, which a Termux CLI process does not have. The feature is now disabled for the Android target, and the Android resolver reads `/etc/resolv.conf` with a public-DNS fallback instead.
+
+### Changed
+- The Android compile check now covers `aarch64-linux-android` and `armv7-linux-androideabi`, and fails if `ndk-context` re-enters the Android dependency graph.
+
 ## [0.4.0] - 2026-12-24
 
 Imports upstream MovieBox-Tui 0.1.31 into MovieZen-TUI and keeps every MovieZen

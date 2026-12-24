@@ -117,17 +117,43 @@ jobs:
           if (-not $mirrorRejected) { throw "install.ps1 accepted an invalid MOVIEZEN_RELEASE_URL" }
 
   android-check:
-    name: Android compile check
+    name: Android compile check (${{ matrix.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-linux-android
+            clang: aarch64-linux-android24-clang
+            cxx: aarch64-linux-android24-g++
+          - target: armv7-linux-androideabi
+            clang: armv7a-linux-androideabi24-clang
+            cxx: armv7a-linux-androideabi24-g++
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-rust
         with:
-          targets: aarch64-linux-android
-          cache-prefix-key: "ci-android-check"
+          targets: ${{ matrix.target }}
+          cache-prefix-key: "ci-android-check-${{ matrix.target }}"
       - uses: ./.github/actions/setup-android-ndk
+        with:
+          target: ${{ matrix.target }}
+          clang: ${{ matrix.clang }}
+          cxx: ${{ matrix.cxx }}
       - name: Check Android target
-        run: cargo check --locked --target aarch64-linux-android --all-features
+        run: cargo check --locked --target ${{ matrix.target }} --all-features
+      - name: Regression test - the Android build must not link ndk-context
+        run: |
+          # ndk-context panics with "android context was not initialized" in a
+          # Termux CLI process, which has no Android application context. It
+          # arrives through hickory-resolver's system-config feature; if that
+          # feature ever comes back for Android this check fails.
+          if cargo tree --locked --target ${{ matrix.target }} -i ndk-context 2>/dev/null | grep -q ndk-context; then
+            echo "::error::ndk-context is in the Android dependency graph"
+            cargo tree --locked --target ${{ matrix.target }} -i ndk-context
+            exit 1
+          fi
+          echo "ndk-context is not part of the ${{ matrix.target }} build"

@@ -24,7 +24,7 @@ exclude = [
     "site/",
     "REBRANDING.md",
 ]
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 description = "Terminal interface to find, download, and stream movies, TV shows, and live TV using local media players."
 repository = "https://github.com/sufiyan-sabeel/MovieZen-TUI"
@@ -61,7 +61,6 @@ unicode-width = "0.2.0"
 open = "5.4.0"
 percent-encoding = "2.3.2"
 log = "0.4.33"
-hickory-resolver = { version = "0.26", default-features = false, features = ["system-config", "tokio"] }
 reqwest = { version = "0.12.12", default-features = false, features = ["json", "rustls-tls-webpki-roots", "stream", "gzip", "brotli"] }
 sha2 = "0.11.0"
 flate2 = "1.0.35"
@@ -95,6 +94,12 @@ strip = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 mimalloc = "0.1.52"
+hickory-resolver = { version = "0.26", default-features = false, features = ["system-config", "tokio"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+# No "system-config": on Android hickory reads DNS through JNI and needs an
+# Android application context, which a Termux CLI process does not have.
+hickory-resolver = { version = "0.26", default-features = false, features = ["tokio"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

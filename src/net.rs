@@ -46,6 +46,22 @@ fn fallback_config() -> ResolverConfig {
 }
 
 fn build_resolver() -> TokioResolver {
+    // Android has no system resolver file and hickory's `system-config` path
+    // reads DNS over JNI, which needs an Android application context. A Termux
+    // CLI process has none (it would panic in ndk-context), so the feature is
+    // disabled for that target and the nameservers come from /etc/resolv.conf
+    // or the public fallback instead.
+    #[cfg(target_os = "android")]
+    let mut builder = {
+        let config = android_resolver_config();
+        log::debug!(
+            "android DNS: {} name server(s) from /etc/resolv.conf or the public fallback",
+            config.name_servers().len()
+        );
+        TokioResolver::builder_with_config(config, Default::default())
+    };
+
+    #[cfg(not(target_os = "android"))]
     let mut builder = match TokioResolver::builder_tokio() {
         Ok(builder) => builder,
         Err(e) => {
@@ -55,8 +71,54 @@ fn build_resolver() -> TokioResolver {
             TokioResolver::builder_with_config(fallback_config(), Default::default())
         }
     };
+
     builder.options_mut().ip_strategy = LookupIpStrategy::Ipv4AndIpv6;
     builder.build().expect("resolver build")
+}
+
+/// Resolver configuration for Android: `/etc/resolv.conf` when Termux provides
+/// one, the public resolvers otherwise. Never touches JNI.
+#[cfg(target_os = "android")]
+fn android_resolver_config() -> ResolverConfig {
+    match std::fs::read_to_string("/etc/resolv.conf") {
+        Ok(text) => {
+            let servers = parse_resolv_conf(&text);
+            if servers.is_empty() {
+                log::debug!("android DNS: /etc/resolv.conf lists no nameservers; using the public fallback");
+                fallback_config()
+            } else {
+                ResolverConfig::from_name_servers(
+                    servers
+                        .into_iter()
+                        .map(NameServerConfig::udp_and_tcp)
+                        .collect(),
+                )
+            }
+        }
+        Err(e) => {
+            log::debug!("android DNS: /etc/resolv.conf unreadable ({e}); using the public fallback");
+            fallback_config()
+        }
+    }
+}
+
+/// Nameserver addresses from a `resolv.conf` body, ignoring comments and any
+/// other directive.
+#[cfg(any(target_os = "android", test))]
+fn parse_resolv_conf(text: &str) -> Vec<std::net::IpAddr> {
+    text.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.starts_with('#') || line.starts_with(';') {
+                return None;
+            }
+            let mut parts = line.split_whitespace();
+            match (parts.next(), parts.next()) {
+                (Some("nameserver"), Some(addr)) => addr.parse().ok(),
+                _ => None,
+            }
+        })
+        .collect()
 }
 
 fn is_non_public_ip(ip: std::net::IpAddr) -> bool {
@@ -327,6 +389,26 @@ mod tests {
                 "missing fallback resolver {expected}"
             );
         }
+    }
+
+    #[test]
+    fn parse_resolv_conf_reads_nameservers() {
+        let text = "# generated\nnameserver 10.0.0.1\nnameserver 2606:4700:4700::1111\nsearch lan\noptions ndots:1\n";
+        assert_eq!(
+            parse_resolv_conf(text),
+            vec![
+                "10.0.0.1".parse::<std::net::IpAddr>().unwrap(),
+                "2606:4700:4700::1111".parse::<std::net::IpAddr>().unwrap(),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_resolv_conf_ignores_garbage() {
+        assert!(parse_resolv_conf("").is_empty());
+        assert!(parse_resolv_conf("nameserver not-an-ip\n").is_empty());
+        assert!(parse_resolv_conf("nameserver\n").is_empty());
+        assert!(parse_resolv_conf("; nameserver 1.1.1.1\n").is_empty());
     }
 
     #[tokio::test]
