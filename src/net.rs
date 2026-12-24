@@ -84,7 +84,9 @@ fn android_resolver_config() -> ResolverConfig {
         Ok(text) => {
             let servers = parse_resolv_conf(&text);
             if servers.is_empty() {
-                log::debug!("android DNS: /etc/resolv.conf lists no nameservers; using the public fallback");
+                log::debug!(
+                    "android DNS: /etc/resolv.conf lists no nameservers; using the public fallback"
+                );
                 fallback_config()
             } else {
                 ResolverConfig::from_name_servers(
@@ -96,7 +98,9 @@ fn android_resolver_config() -> ResolverConfig {
             }
         }
         Err(e) => {
-            log::debug!("android DNS: /etc/resolv.conf unreadable ({e}); using the public fallback");
+            log::debug!(
+                "android DNS: /etc/resolv.conf unreadable ({e}); using the public fallback"
+            );
             fallback_config()
         }
     }
