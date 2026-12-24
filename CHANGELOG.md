@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.4.0] - 2026-12-24
+
+Imports upstream MovieBox-Tui 0.1.31 into MovieZen-TUI and keeps every MovieZen
+surface.
+
+### Added
+- `moviezen update`, `moviezen uninstall [--purge] [--yes]` and `moviezen --doctor` subcommands.
+- Ed25519 release-signing support (`SHA256SUMS.sig`) in both installers and the self-updater.
+- Per-architecture macOS archives (`arm64`, `x64`) alongside the universal build, and Linux/Termux `armv7`.
+- Offline stale-cache fallback for homepage, search and details, tighter cache permissions and poster cache caps.
+- Terminal ergonomics: bracketed paste, `Ctrl+Z` suspend, `Ctrl+O` provider popup, `Ctrl+A`/`E`/`K` editing, `Home`/`End`/`PageUp`/`PageDown`/`g`/`G`, a `HighContrast` theme, two-press history delete.
+- Release SBOM and build provenance attestations.
+
+### Fixed
+- Playback header forwarding (`mpv`, `IINA`), IINA DASH playback, Android intent headers, resume guards.
+- DASH manifest rewriting, loopback proxy target/redirect checks with per-session auth, atomic download resume metadata, Windows reserved filenames.
+
+### Changed
+- In-house rotating file logger replaces `flexi_logger`; `hickory-resolver` 0.26; `overflow-checks` in release builds.
+- Distribution targets are described once in `dist/targets.toml`.
+
+### Notes
+- Releases are checksum-verified (`SHA256SUMS`) but **not** Ed25519-signed yet: the pinned key is a placeholder until MovieZen-TUI configures its own signing key.
+
 ## [0.1.31] - 2026-12-14
 
 ### Added

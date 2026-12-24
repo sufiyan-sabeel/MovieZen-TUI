@@ -406,12 +406,51 @@ jobs:
             ' CHANGELOG.md)
           fi
 
+          # Every release states its platform coverage and whether the
+          # checksums are signed, so nobody has to infer it from the asset list.
+          APPENDIX=$(printf '%s\n' \
+            '' \
+            '---' \
+            '' \
+            '### Release artifacts' \
+            '' \
+            '| Platform | Architecture | Archive |' \
+            '| :--- | :--- | :--- |' \
+            '| Linux | x64 | `MovieZen_Linux_x64.tar.gz` |' \
+            '| Linux | arm64 | `MovieZen_Linux_arm64.tar.gz` |' \
+            '| Linux | armv7 (32-bit ARM) | `MovieZen_Linux_armv7.tar.gz` |' \
+            '| macOS | arm64 (Apple Silicon) | `MovieZen_macOS_arm64.tar.gz` |' \
+            '| macOS | x64 (Intel) | `MovieZen_macOS_x64.tar.gz` |' \
+            '| macOS | universal | `MovieZen_macOS_Universal.tar.gz` |' \
+            '| Windows | x64 | `MovieZen_Windows_x64.zip` |' \
+            '| Windows | arm64 | `MovieZen_Windows_arm64.zip` |' \
+            '| Android (Termux) | arm64 | `MovieZen_Android_arm64.tar.gz` |' \
+            '| Android (Termux) | armv7 | `MovieZen_Android_armv7.tar.gz` |' \
+            '' \
+            'Verify a download with `sha256sum -c SHA256SUMS --ignore-missing`.' \
+            '' \
+            '### Signing status' \
+            '' \
+            '**These artifacts are not Ed25519-signed.** `SHA256SUMS` is published and every' \
+            'installer and the in-app updater verify the archive against it, but no' \
+            '`SHA256SUMS.sig` is produced yet: MovieZen-TUI has not configured its own' \
+            'signing key. The pinned key in the installers is a placeholder, so a signature' \
+            'would be rejected rather than trusted. Signing will be enabled when the project' \
+            'generates its own key and adds the private half as the `UPDATE_SIGNING_KEY`' \
+            'repository secret.' \
+            ''
+          )
+
           if [ -n "$NOTES" ]; then
+            NOTES="$NOTES$APPENDIX"
             echo "notes<<EOF" >> $GITHUB_OUTPUT
             echo "$NOTES" >> $GITHUB_OUTPUT
             echo "EOF" >> $GITHUB_OUTPUT
             echo "has_notes=true" >> $GITHUB_OUTPUT
           else
+            echo "notes<<EOF" >> $GITHUB_OUTPUT
+            echo "$APPENDIX" >> $GITHUB_OUTPUT
+            echo "EOF" >> $GITHUB_OUTPUT
             echo "has_notes=false" >> $GITHUB_OUTPUT
           fi
 
@@ -507,7 +546,6 @@ jobs:
             artifacts/**/MovieZen_*.tar.gz
             artifacts/**/MovieZen_*.zip
             SHA256SUMS
-            SHA256SUMS.sig
             sbom.cdx.json
             install.sh
             install.ps1
@@ -557,6 +595,19 @@ jobs:
       - name: Test the npm wrapper
         run: node npm/test/smoke.js
 
+      - name: Check npm credentials
+        id: creds
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NODE_AUTH_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "NPM_TOKEN is configured."
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "NPM_TOKEN is not configured; the npm package will be skipped."
+          fi
+
       - name: Check whether the version is already on npm
         id: npm_check
         run: |
@@ -570,12 +621,23 @@ jobs:
 
       - name: Publish to npm
         id: npm_publish
-        if: steps.npm_check.outputs.publish == 'true'
+        if: steps.creds.outputs.available == 'true' && steps.npm_check.outputs.publish == 'true'
         working-directory: npm
         continue-on-error: true
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --access public --provenance
+
+      - name: Note that npm publishing was skipped
+        if: steps.creds.outputs.available != 'true'
+        run: |
+          {
+            printf '### npm package skipped\n\n'
+            printf 'The GitHub release was published. The npm package was **not**, because no\n'
+            printf '`NPM_TOKEN` secret is configured for this repository.\n\n'
+            printf 'Add the secret (or configure npm trusted publishing for `release.yml`) and\n'
+            printf 'dispatch **Publish npm package** for this version.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Explain an npm publishing failure
         if: steps.npm_publish.outcome == 'failure'
@@ -594,6 +656,7 @@ jobs:
           exit 1
 
       - name: Verify the published package
+        if: steps.npm_publish.outcome == 'success'
         run: |
           VERSION="${{ needs.check-version.outputs.version }}"
           npm view "moviezen-tui@$VERSION" version dist.tarball
