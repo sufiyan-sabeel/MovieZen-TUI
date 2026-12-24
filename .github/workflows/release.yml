@@ -577,7 +577,22 @@ jobs:
           node-version: 20
           registry-url: "https://registry.npmjs.org"
 
+      - name: Check npm credentials
+        id: creds
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -n "$NODE_AUTH_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "NPM_TOKEN is configured."
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "NPM_TOKEN is not configured; the npm package will be skipped."
+          fi
+
       - name: Use a current npm (trusted publishing needs 11.5.1+)
+        if: steps.creds.outputs.available == 'true'
+        continue-on-error: true
         run: npm install -g npm@latest
 
       - name: Sync package version and licenses into the npm wrapper
@@ -596,19 +611,6 @@ jobs:
 
       - name: Test the npm wrapper
         run: node npm/test/smoke.js
-
-      - name: Check npm credentials
-        id: creds
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          if [ -n "$NODE_AUTH_TOKEN" ]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-            echo "NPM_TOKEN is configured."
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "NPM_TOKEN is not configured; the npm package will be skipped."
-          fi
 
       - name: Check whether the version is already on npm
         id: npm_check
