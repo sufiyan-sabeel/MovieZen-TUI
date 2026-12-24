@@ -1,4 +1,4 @@
-# Release version. Single source of truth: .github/scripts/bump-version.js
+# Release version. Single source of truth (v0.4.1: Android ndk-context fix): .github/scripts/bump-version.js
 # (comment-only touch to re-trigger the Release workflow)
 # mirrors it into Cargo.lock, npm/package.json, the Homebrew formula and the
 # Scoop manifest, and the Release workflow publishes exactly this value.
