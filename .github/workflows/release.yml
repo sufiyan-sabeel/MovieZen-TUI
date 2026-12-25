@@ -556,7 +556,7 @@ jobs:
             install.ps1
 
       - name: Publish Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           tag_name: "v${{ needs.check-version.outputs.version }}"
           name: "v${{ needs.check-version.outputs.version }}"
@@ -592,7 +592,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 20
           registry-url: "https://registry.npmjs.org"
