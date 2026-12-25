@@ -241,10 +241,12 @@ jobs:
     name: Build macOS Universal
     needs: [check-version, build]
     if: needs.check-version.outputs.is_new == 'true'
-    # Best effort: this needs a third macOS runner, which is often unavailable.
-    # The nine platform targets ship either way.
+    # Runs on Linux: merging two Mach-O slices needs only llvm-lipo, not a
+    # macOS runner. A third macOS job was repeatedly "not acquired by Runner",
+    # and a cancelled job fails the whole run even with continue-on-error,
+    # which skipped the crates.io and Homebrew/Scoop workflows.
     continue-on-error: true
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
@@ -272,9 +274,20 @@ jobs:
           mkdir -p universal/dist
           tar -xzf x86_64/MovieZen_macOS_x64.tar.gz -C x86_64/
           tar -xzf aarch64/MovieZen_macOS_arm64.tar.gz -C aarch64/
-          lipo -create -output universal/dist/moviezen x86_64/moviezen aarch64/moviezen
+          LIPO=$(command -v llvm-lipo || ls /usr/lib/llvm-*/bin/llvm-lipo /usr/bin/llvm-lipo-* 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -z "$LIPO" ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends llvm
+            LIPO=$(command -v llvm-lipo || ls /usr/lib/llvm-*/bin/llvm-lipo /usr/bin/llvm-lipo-* 2>/dev/null | sort -V | tail -n1 || true)
+          fi
+          [ -n "$LIPO" ] || { echo "::error::llvm-lipo not found"; exit 1; }
+          echo "Using $LIPO"
+          "$LIPO" -create -output universal/dist/moviezen x86_64/moviezen aarch64/moviezen
+          chmod +x universal/dist/moviezen
           cp LICENSE-* universal/dist/ || true
-          universal/dist/moviezen --version
+          # Cannot execute a Mach-O binary on Linux; verify both slices instead.
+          "$LIPO" -info universal/dist/moviezen
+          "$LIPO" -verify_arch universal/dist/moviezen x86_64 arm64
           python3 scripts/dist.py archive MovieZen_macOS_Universal.tar.gz universal/dist
 
 
@@ -366,10 +379,15 @@ jobs:
 
   release:
     name: Create Release
-    needs: [check-version, build, build-android]
+    needs: [check-version, build, build-android, build-macos-universal]
     # Publishing requires an explicit dispatch approval, the MOVIEZEN_PUBLISH_ENABLED
     # variable, or a commit that is itself a release bump on main.
+    # Waits for the universal build so its archive is included, but does not
+    # require it to succeed (always() + explicit results for the required jobs).
     if: >-
+      always() &&
+      needs.build.result == 'success' &&
+      needs.build-android.result == 'success' &&
       needs.check-version.outputs.is_new == 'true' &&
       (inputs.publish_release ||
        vars.MOVIEZEN_PUBLISH_ENABLED == 'true' ||
@@ -559,6 +577,8 @@ jobs:
     # MOVIEZEN_PUBLISH_ENABLED repository variable, or a commit that is itself a
     # release bump on main ("chore(release): vX.Y.Z").
     if: >-
+      always() &&
+      needs.release.result == 'success' &&
       needs.check-version.outputs.is_new == 'true' &&
       (inputs.publish_release ||
        vars.MOVIEZEN_PUBLISH_ENABLED == 'true' ||
